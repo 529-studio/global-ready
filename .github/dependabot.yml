@@ -31,6 +31,12 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # ESLint 10 breaks eslint-plugin-react (react/display-name crashes with
+      # contextOrFilename.getFilename is not a function); re-enable when the
+      # plugin declares ESLint 10 support.
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -60,3 +66,11 @@ updates:
       docker-images:
         patterns:
           - "*"
+    ignore:
+      # The backend pins the Java 25 Gradle toolchain, so eclipse-temurin 27
+      # fails the clean-clone smoke test; bump the toolchain first.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+      # Node 26 is not validated against the frontend build yet.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

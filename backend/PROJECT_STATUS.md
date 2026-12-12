@@ -1,7 +1,7 @@
 # Backend Project Status
 
 Status: M1 runtime complete; canonical M2 Spring shadowing content-contract boundary ready for backlog planning
-Last updated: 2026-11-23
+Last updated: 2026-12-12
 
 ## Current capability
 
@@ -46,6 +46,7 @@ provider payloads, or environment-file values here.
 
 | Date | Change | Verification | Reference |
 |---|---|---|---|
+| 2026-12-12 | Added Dependabot `ignore` rules for major `eslint` in `/frontend` and major `eclipse-temurin`/`node` docker image updates, because ESLint 10 crashes `eslint-plugin-react` and the JDK 27/Node 26 images break the Java 25 toolchain and the unvalidated frontend build. Backend runtime, Gradle toolchain and images are unchanged. | `./scripts/verify.sh docs`; YAML parse of `.github/dependabot.yml`; PR CI `Documentation and contracts` | PR #31 / closed #27, #28 |
 | 2026-11-23 | Recorded the dependency line the merged Dependabot bumps actually left in place: Spring Boot 4.2.0, Springdoc 3.2.0 and Gradle wrapper 9.9.2; base image stays `eclipse-temurin:25`. No Java source change. | `./scripts/verify.sh docs`; `./scripts/verify.sh backend` on the merge result | PR #20 / PR #22 / PR #24 |
 | 2026-11-23 | Exempted `dependabot[bot]` commits from the `PROJECT_STATUS.md` ledger requirement in `scripts/docs-check.mjs` so automated dependency PRs are not blocked on manual status-ledger edits; backend runtime remains unchanged. | `node scripts/docs-check.mjs` (`VERIFY_BASE_REF=origin/dev`); `node --test .codex/hooks/tests/hooks.test.mjs`; `./scripts/verify.sh docs` | Dependabot CI unblocking (`#14`, `#20`, `#22`) |
 | 2026-08-28 | Rewrote the publish-ready README with verified application startup, local backend/frontend development, shared verification, configuration, and troubleshooting paths; backend runtime remains unchanged. | RED: `./scripts/verify.sh docs` reported the four intended missing README markers. GREEN: `./scripts/verify.sh docs` exits 0; `git diff --check` exits 0. | PR #18 / README clarity update |
