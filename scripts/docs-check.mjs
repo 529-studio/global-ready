@@ -97,6 +97,8 @@ requireMarkers("docs/01_PRODUCT_BRIEF.md", [
 requireMarkers("README.md", [
   "## Run the application",
   "docker compose --profile app up --build -d",
+  "docker-compose --profile app up --build -d",
+  "### Choose your Compose command",
   "./scripts/verify.sh full",
   "## Develop locally",
   "## Troubleshooting",
