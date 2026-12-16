@@ -50,29 +50,48 @@ This is the fastest way to run the complete stack.
 ### 1. Install prerequisites
 
 - Docker Desktop, or [Colima](https://github.com/abiosoft/colima) with Docker;
-- Docker Compose v2 (`docker compose`).
+- either Docker Compose v2 (`docker compose`) or standalone Compose
+  (`docker-compose`).
 
-Check Docker before continuing:
+### Choose your Compose command
+
+Run both version checks. Use **only the command that succeeds** in the Docker
+examples below; do not combine `docker compose` and `docker-compose`.
 
 ```bash
 docker info
 docker compose version
+docker-compose version
 ```
+
+Most Docker Desktop installations on Windows, macOS, and Linux use Compose v2
+(`docker compose`). Some Colima and Homebrew installations expose standalone
+Compose instead (`docker-compose`). Both are supported by this repository.
 
 ### 2. Clone and start
 
 ```bash
 git clone https://github.com/529-studio/global-ready.git
 cd global-ready
+
+# Compose v2
 docker compose --profile app up --build -d
+
+# OR standalone Compose
+docker-compose --profile app up --build -d
 ```
 
 The first run downloads pinned images and builds the backend and frontend. It
 can take a few minutes. Watch startup progress if needed:
 
 ```bash
+# Compose v2
 docker compose ps
 docker compose logs -f backend
+
+# OR standalone Compose
+docker-compose ps
+docker-compose logs -f backend
 ```
 
 ### 3. Confirm it is running
@@ -94,7 +113,11 @@ Then open:
 ### 4. Stop it
 
 ```bash
+# Compose v2
 docker compose down
+
+# OR standalone Compose
+docker-compose down
 ```
 
 This removes this project's containers and network but keeps the named local
@@ -112,7 +135,7 @@ Next.js run directly from the checkout.
 | JDK | 25 | `java --version` |
 | Node.js | 24.19.0 | `node --version` |
 | npm | supplied with Node | `npm --version` |
-| Docker + Compose | current | `docker compose version` |
+| Docker + Compose | current | `docker compose version` or `docker-compose version` |
 
 The backend uses the Gradle Wrapper, so no global Gradle installation is
 needed. The frontend pins Node in [`frontend/.nvmrc`](frontend/.nvmrc).
@@ -122,8 +145,13 @@ needed. The frontend pins Node in [`frontend/.nvmrc`](frontend/.nvmrc).
 From the repository root:
 
 ```bash
+# Compose v2
 docker compose up -d postgres
 docker compose ps postgres
+
+# OR standalone Compose
+docker-compose up -d postgres
+docker-compose ps postgres
 ```
 
 Wait until PostgreSQL is `healthy`.
@@ -157,7 +185,11 @@ When finished, stop the backend and frontend with `Ctrl+C`, then run this from
 the repository root:
 
 ```bash
+# Compose v2
 docker compose down
+
+# OR standalone Compose
+docker-compose down
 ```
 
 ## Verify before a pull request
@@ -210,7 +242,11 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8081
 ```
 
 ```bash
+# Compose v2
 docker compose --profile app up --build -d
+
+# OR standalone Compose
+docker-compose --profile app up --build -d
 ```
 
 For direct local development, use matching values in each terminal:
@@ -265,9 +301,10 @@ the same terminal that runs Gradle.
 
 ### `docker compose` is not available
 
-Install the Docker Compose v2 plugin. If your machine only provides the legacy
-`docker-compose` command, it is supported by `./scripts/verify.sh`; use that
-command in manual Compose examples.
+Run `docker-compose version`. If it succeeds, use the standalone commands
+shown in [Choose your Compose command](#choose-your-compose-command). If
+neither command exists, install Docker Compose v2 or standalone Compose for
+your platform. `./scripts/verify.sh` automatically selects either command.
 
 ### A port is already in use
 
