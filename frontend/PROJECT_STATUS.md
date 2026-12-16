@@ -1,7 +1,7 @@
 # Frontend Project Status
 
 Status: M1 shell complete; canonical M2 shadowing practice boundary ready for backlog planning
-Last updated: 2026-08-28
+Last updated: 2026-12-16
 
 ## Current capability
 
@@ -45,7 +45,7 @@ values.
 
 | Date | Change | Verification | Reference |
 |---|---|---|---|
-| 2026-08-28 | Corrected README Docker instructions for Compose v2 and standalone Compose across startup, logs, stop, database-only, and port-change paths; frontend runtime remains unchanged. | RED: `./scripts/verify.sh docs` reported the two intended missing README markers. GREEN: `./scripts/verify.sh docs` exits 0; `git diff --check` exits 0. | README cross-platform fix |
+| 2026-12-16 | Corrected README Docker instructions for Compose v2 and standalone Compose across startup, logs, stop, database-only, and port-change paths; frontend runtime remains unchanged. | RED: `./scripts/verify.sh docs` reported the two intended missing README markers. GREEN: `./scripts/verify.sh docs` exits 0; `git diff --check` exits 0. | README cross-platform fix |
 | 2026-08-28 | Rewrote the publish-ready README with verified application startup, local backend/frontend development, shared verification, configuration, and troubleshooting paths; frontend runtime remains unchanged. | RED: `./scripts/verify.sh docs` reported the four intended missing README markers. GREEN: `./scripts/verify.sh docs` exits 0; `git diff --check` exits 0. | PR #18 / README clarity update |
 | 2026-08-28 | Reconciled the M0.3 design record as adopted audit input and set the honest runtime gate: M1 frontend shell is complete, M2 `/practice` is ready only for backlog planning, and no M2 route, learner state, or media path exists. | `./scripts/verify.sh fast`; `./scripts/verify.sh full`; `./scripts/verify.sh docs`; `./scripts/verify.sh smoke`; `git diff --check` | Issue #17 / Task 7 |
 | 2026-08-28 | Added M0.3 delivery-contract intake checks for architecture approval, executable RED/GREEN/refactor evidence, media-rights provenance, status-ledger readback, and explicit manual-merge policy; frontend runtime remains the M1 shell and no `/practice`, learner state, or media path was added. | `./scripts/verify.sh docs`; `git diff --check` | Issue #17 / Task 6 |
