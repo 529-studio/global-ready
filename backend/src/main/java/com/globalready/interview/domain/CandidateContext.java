@@ -1,29 +1,40 @@
 package com.globalready.interview.domain;
 
 import java.time.Instant;
-import java.util.regex.Pattern;
 
 /**
  * Owned value object of {@link InterviewSession}, mutated only through the
- * aggregate. Editable only while not frozen; freeze happens exactly once at
- * session prepare and stamps the supplied instant.
+ * aggregate. Immutable: every mutation validates completely and returns a new
+ * instance, so a rejected edit never partially changes stored context.
+ * Freeze happens exactly once at session prepare and stamps the supplied
+ * instant.
  *
- * <p>Validation is fail-closed: blank required text, control characters, and
- * languages outside the canonical EN/VI slots are rejected. Exception messages
- * name fields only and never echo candidate text.</p>
+ * <p>Validation is fail-closed and runs before any value is stored: blank
+ * required text, configured length limits (FR-013), control characters
+ * (C0 and C1, permitting tab, newline, and carriage return), and languages
+ * outside the canonical EN/VI slots are rejected. Control characters are
+ * checked before whitespace stripping. Exception messages name fields only
+ * and never echo candidate text.</p>
  */
 public final class CandidateContext {
 
-    private static final Pattern CONTROL_CHARACTERS = Pattern.compile("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]");
+    /** Owner-approved maximum length of targetRole (FR-013). */
+    public static final int MAX_TARGET_ROLE_LENGTH = 200;
 
-    private String targetRole;
-    private String profileText;
-    private String jobDescriptionText;
+    /** Owner-approved maximum length of profileText (FR-013). */
+    public static final int MAX_PROFILE_TEXT_LENGTH = 20_000;
+
+    /** Owner-approved maximum length of jobDescriptionText (FR-013). */
+    public static final int MAX_JOB_DESCRIPTION_TEXT_LENGTH = 20_000;
+
+    private final String targetRole;
+    private final String profileText;
+    private final String jobDescriptionText;
     private final Language interviewLanguage;
     private final Language feedbackLanguage;
-    private Instant frozenAt;
+    private final Instant frozenAt;
 
-    private CandidateContext(
+    CandidateContext(
             String targetRole,
             String profileText,
             String jobDescriptionText,
@@ -48,13 +59,18 @@ public final class CandidateContext {
             String jobDescriptionText,
             Language interviewLanguage,
             Language feedbackLanguage) {
-        var context = new CandidateContext(
-                "", "", null,
-                requireInterviewLanguage(interviewLanguage),
-                requireFeedbackLanguage(feedbackLanguage),
+        var validatedInterviewLanguage = requireInterviewLanguage(interviewLanguage);
+        var validatedFeedbackLanguage = requireFeedbackLanguage(feedbackLanguage);
+        var validatedTargetRole = requireText(targetRole, "targetRole", MAX_TARGET_ROLE_LENGTH);
+        var validatedProfileText = requireText(profileText, "profileText", MAX_PROFILE_TEXT_LENGTH);
+        var validatedJobDescriptionText = normalizeJobDescriptionText(jobDescriptionText);
+        return new CandidateContext(
+                validatedTargetRole,
+                validatedProfileText,
+                validatedJobDescriptionText,
+                validatedInterviewLanguage,
+                validatedFeedbackLanguage,
                 null);
-        context.setText(targetRole, profileText, jobDescriptionText);
-        return context;
     }
 
     /**
@@ -66,67 +82,84 @@ public final class CandidateContext {
     }
 
     /**
-     * Replaces the complete text while this context is still editable;
-     * rejects the edit once frozen. Values are validated and normalised with
-     * the same rules as {@link #create}.
+     * Returns a new context with the supplied complete text while this
+     * context is still editable; rejects the edit once frozen. All values are
+     * validated before the new instance is built, so a rejection leaves this
+     * context unchanged.
      */
-    void setText(String targetRole, String profileText, String jobDescriptionText) {
+    CandidateContext withText(String targetRole, String profileText, String jobDescriptionText) {
         if (isFrozen()) {
             throw new InvalidCandidateContextException("context is frozen");
         }
-        this.targetRole = requireText(targetRole, "targetRole");
-        this.profileText = requireText(profileText, "profileText");
-        this.jobDescriptionText = normalizeJobDescriptionText(jobDescriptionText);
+        return create(targetRole, profileText, jobDescriptionText, interviewLanguage, feedbackLanguage);
     }
 
     /**
-     * Validates the current values against the prepare rules (non-blank
-     * targetRole/profileText, no control characters, canonical languages) and
-     * freezes this context stamped with the supplied instant. Freezing twice,
-     * or freezing invalid (for example blank) context, is rejected so prepare
-     * can never stamp unusable context.
+     * Returns a frozen copy stamped with the supplied instant after the
+     * current values pass the same fail-closed validation as
+     * {@link #create}. Freezing twice, or freezing invalid (for example
+     * blank) context, is rejected so prepare can never stamp unusable
+     * context.
      */
-    void requireValidForPrepareAndFreeze(Instant instant) {
+    CandidateContext frozenValidatedAt(Instant instant) {
         if (isFrozen()) {
             throw new InvalidCandidateContextException("context is frozen");
         }
         validate();
-        this.frozenAt = instant;
+        return new CandidateContext(
+                targetRole, profileText, jobDescriptionText, interviewLanguage, feedbackLanguage, instant);
     }
 
     /**
      * Runs the same fail-closed validation as {@link #create} against the
-     * current values.
+     * stored values. Used by prepare and by aggregate rehydration.
      */
     void validate() {
-        requireText(targetRole, "targetRole");
-        requireText(profileText, "profileText");
-        if (jobDescriptionText != null
-                && CONTROL_CHARACTERS.matcher(jobDescriptionText).find()) {
-            throw new InvalidCandidateContextException(
-                    "jobDescriptionText must not contain control characters");
+        requireText(targetRole, "targetRole", MAX_TARGET_ROLE_LENGTH);
+        requireText(profileText, "profileText", MAX_PROFILE_TEXT_LENGTH);
+        if (jobDescriptionText != null) {
+            requireNoControlCharacters(jobDescriptionText, "jobDescriptionText");
+            requireLength(jobDescriptionText, "jobDescriptionText", MAX_JOB_DESCRIPTION_TEXT_LENGTH);
         }
+        requireInterviewLanguage(interviewLanguage);
+        requireFeedbackLanguage(feedbackLanguage);
     }
 
-    private static String requireText(String value, String fieldName) {
+    private static String requireText(String value, String fieldName, int maxLength) {
         if (value == null || value.isBlank()) {
             throw new InvalidCandidateContextException(fieldName + " must not be blank");
         }
+        requireNoControlCharacters(value, fieldName);
         var trimmed = value.strip();
-        if (CONTROL_CHARACTERS.matcher(trimmed).find()) {
-            throw new InvalidCandidateContextException(fieldName + " must not contain control characters");
-        }
+        requireLength(trimmed, fieldName, maxLength);
         return trimmed;
+    }
+
+    private static void requireNoControlCharacters(String value, String fieldName) {
+        for (var character : value.toCharArray()) {
+            var isControl = Character.isISOControl(character);
+            var isPermittedWhitespace = character == '\t' || character == '\n' || character == '\r';
+            if (isControl && !isPermittedWhitespace) {
+                throw new InvalidCandidateContextException(
+                        fieldName + " must not contain control characters");
+            }
+        }
+    }
+
+    private static void requireLength(String value, String fieldName, int maxLength) {
+        if (value.length() > maxLength) {
+            throw new InvalidCandidateContextException(
+                    fieldName + " exceeds maximum length of " + maxLength);
+        }
     }
 
     private static String normalizeJobDescriptionText(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
+        requireNoControlCharacters(value, "jobDescriptionText");
         var trimmed = value.strip();
-        if (CONTROL_CHARACTERS.matcher(trimmed).find()) {
-            throw new InvalidCandidateContextException("jobDescriptionText must not contain control characters");
-        }
+        requireLength(trimmed, "jobDescriptionText", MAX_JOB_DESCRIPTION_TEXT_LENGTH);
         return trimmed;
     }
 

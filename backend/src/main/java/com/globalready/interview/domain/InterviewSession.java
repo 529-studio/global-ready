@@ -22,7 +22,9 @@ import java.time.Instant;
  *
  * <p>EXPIRED is an effective check, never a stored state. Time is always
  * supplied by the caller as an instant or a {@link Clock}; this type never
- * reads wall-clock time itself.</p>
+ * reads wall-clock time itself, and each operation reads the supplied clock
+ * exactly once so a single instant governs both the expiry check and the
+ * resulting timestamp.</p>
  */
 public class InterviewSession {
 
@@ -83,8 +85,14 @@ public class InterviewSession {
     }
 
     /**
-     * Rehydrates a persisted session. Persistence wiring is a later milestone;
-     * the factory is the single path that keeps invariants intact.
+     * Rehydrates a persisted session, enforcing every aggregate invariant
+     * before the instance exists. Persistence wiring is a later milestone;
+     * this factory is the single path that keeps stored rows honest.
+     *
+     * @throws IllegalArgumentException on null/invalid identifiers,
+     *         timestamps, counts, or timestamp relationships
+     * @throws InvalidSessionTransitionException when the stored state
+     *         contradicts the context freeze or lifecycle timestamps
      */
     public static InterviewSession rehydrate(
             Long id,
@@ -95,6 +103,9 @@ public class InterviewSession {
             Instant endedAt,
             Instant createdAt,
             Instant expiresAt) {
+        if (id == null) {
+            throw new IllegalArgumentException("id must not be null");
+        }
         if (state == null) {
             throw new IllegalArgumentException("state must not be null");
         }
@@ -104,11 +115,79 @@ public class InterviewSession {
         if (createdAt == null || expiresAt == null) {
             throw new IllegalArgumentException("createdAt and expiresAt must not be null");
         }
-        if (expiresAt.isBefore(createdAt)) {
-            throw new IllegalArgumentException("expiresAt must not be before createdAt");
+        if (!expiresAt.equals(createdAt.plus(SESSION_LIFETIME))) {
+            throw new IllegalArgumentException(
+                    "expiresAt must equal createdAt plus 24 hours");
         }
-        if (answeredTurnCount < 0) {
-            throw new IllegalArgumentException("answeredTurnCount must not be negative");
+        if (answeredTurnCount < 0 || answeredTurnCount > CANONICAL_MAX_TURNS) {
+            throw new IllegalArgumentException(
+                    "answeredTurnCount must be between 0 and " + CANONICAL_MAX_TURNS);
+        }
+        if (state == InterviewSessionState.DRAFT) {
+            if (context.isFrozen()) {
+                throw new InvalidSessionTransitionException(
+                        "context must not be frozen in state DRAFT");
+            }
+            if (startedAt != null) {
+                throw new InvalidSessionTransitionException(
+                        "startedAt must be null before the session is ACTIVE");
+            }
+            if (endedAt != null) {
+                throw new InvalidSessionTransitionException(
+                        "endedAt must be null before the session is ENDED or ABANDONED");
+            }
+        } else {
+            var frozenAt = context.frozenAt();
+            if (frozenAt == null) {
+                throw new InvalidSessionTransitionException(
+                        "context must be frozen from state READY onwards");
+            }
+            try {
+                context.validate();
+            } catch (InvalidCandidateContextException invalidContext) {
+                throw new InvalidSessionTransitionException(invalidContext.getMessage());
+            }
+            if (frozenAt.isBefore(createdAt)) {
+                throw new InvalidSessionTransitionException(
+                        "frozenAt must not be before createdAt");
+            }
+            switch (state) {
+                case READY -> {
+                    if (startedAt != null) {
+                        throw new InvalidSessionTransitionException(
+                                "startedAt must be null before the session is ACTIVE");
+                    }
+                    if (endedAt != null) {
+                        throw new InvalidSessionTransitionException(
+                                "endedAt must be null before the session is ENDED or ABANDONED");
+                    }
+                }
+                case ACTIVE -> {
+                    if (startedAt == null) {
+                        throw new InvalidSessionTransitionException(
+                                "startedAt must not be null from state ACTIVE onwards");
+                    }
+                    if (endedAt != null) {
+                        throw new InvalidSessionTransitionException(
+                                "endedAt must be null before the session is ENDED or ABANDONED");
+                    }
+                }
+                case ENDED, ABANDONED -> {
+                    if (startedAt == null) {
+                        throw new InvalidSessionTransitionException(
+                                "startedAt must not be null from state ACTIVE onwards");
+                    }
+                    if (endedAt == null) {
+                        throw new InvalidSessionTransitionException(
+                                "endedAt must not be null in state " + state.name());
+                    }
+                    if (startedAt.isAfter(endedAt)) {
+                        throw new InvalidSessionTransitionException(
+                                "startedAt must not be after endedAt");
+                    }
+                }
+                default -> throw new IllegalArgumentException("state must not be null");
+            }
         }
         return new InterviewSession(
                 id, state, InterviewMode.PROJECT_DEEP_DIVE, CANONICAL_MAX_TURNS,
@@ -117,28 +196,37 @@ public class InterviewSession {
 
     /**
      * Validates the current context, freezes it at the clock's instant, and
-     * transitions the session from DRAFT to READY.
+     * transitions the session from DRAFT to READY. The clock is read exactly
+     * once: the same instant drives the expiry check and the freeze stamp.
      */
     public void prepare(Clock clock) {
-        requireNotExpired(clock);
+        var now = clock.instant();
+        if (!now.isBefore(expiresAt)) {
+            throw new ExpiredSessionAccessException("session has expired");
+        }
         if (state != InterviewSessionState.DRAFT) {
             throw new InvalidSessionTransitionException("prepare requires state DRAFT");
         }
-        context.requireValidForPrepareAndFreeze(clock.instant());
+        context = context.frozenValidatedAt(now);
         state = InterviewSessionState.READY;
     }
 
     /**
      * Replaces the complete context while the session is DRAFT and unfrozen.
-     * Expired sessions reject every write.
+     * Expired sessions reject every write. The clock is read exactly once and
+     * the new context replaces the old one only after validation succeeds, so
+     * a rejected edit leaves every stored value unchanged.
      */
     public void editContext(
             Clock clock, String targetRole, String profileText, String jobDescriptionText) {
-        requireNotExpired(clock);
+        var now = clock.instant();
+        if (!now.isBefore(expiresAt)) {
+            throw new ExpiredSessionAccessException("session has expired");
+        }
         if (state != InterviewSessionState.DRAFT) {
             throw new InvalidSessionTransitionException("context is editable only in state DRAFT");
         }
-        context.setText(targetRole, profileText, jobDescriptionText);
+        context = context.withText(targetRole, profileText, jobDescriptionText);
     }
 
     /**
@@ -147,6 +235,18 @@ public class InterviewSession {
      */
     public boolean isExpired(Clock clock) {
         return !clock.instant().isBefore(expiresAt);
+    }
+
+    /**
+     * Guarded read gate. Application layers must call this before reading
+     * session content; the plain getters stay pure so rehydration and mapping
+     * never silently depend on wall time.
+     *
+     * @throws ExpiredSessionAccessException when the session is effectively
+     *         expired
+     */
+    public void assertAccessible(Clock clock) {
+        requireNotExpired(clock);
     }
 
     private void requireNotExpired(Clock clock) {
