@@ -1,6 +1,6 @@
 # Backend Project Status
 
-Status: M1 runtime complete; canonical M2 Spring shadowing content-contract boundary ready for backlog planning
+Status: M1 runtime complete; interview domain model (Issue #2) landed as pure-Java domain types; canonical M2 Spring shadowing content-contract boundary ready for backlog planning
 Last updated: 2026-12-16
 
 ## Current capability
@@ -10,8 +10,13 @@ Last updated: 2026-12-16
 - Actuator health and OpenAPI endpoints.
 - Application health contributor reports `UP` in `zero-cost-local` mode.
 - Structured ECS logging, correlation IDs and an injected UTC `Clock`.
-- No anonymous access, InterviewSession, turn, report, fake gateway or Gemini
-  implementation yet.
+- Pure-Java `com.globalready.interview.domain` model (Issue #2): mutable
+  `InterviewSession` aggregate root with DRAFT/READY lifecycle, owned
+  `CandidateContext` frozen once at prepare, fixed mode/turns/24h expiry,
+  inclusive effective-expiry rejection, and field-only validation messages.
+  No persistence, endpoint, token, or provider wiring yet.
+- No anonymous access, InterviewSession persistence, turn, report, fake
+  gateway or Gemini implementation yet.
 
 ## Current delivery boundary
 
@@ -46,6 +51,7 @@ provider payloads, or environment-file values here.
 
 | Date | Change | Verification | Reference |
 |---|---|---|---|
+| 2026-12-16 | Added the pure-Java interview domain model `com.globalready.interview.domain`: `InterviewSession` aggregate root (mutable, states DRAFT/READY/ACTIVE/ENDED/ABANDONED with no FAILED, only DRAFT/READY reachable now), owned `CandidateContext` frozen once at DRAFT→READY prepare with `frozenAt` from the supplied `Clock`, fixed `PROJECT_DEEP_DIVE` mode and maxTurns 6, `expiresAt = createdAt + 24h`, inclusive effective expiry check `now >= expiresAt` with EXPIRED never stored, fail-closed context validation (non-blank targetRole/profileText, control-character rejection, EN interview / VI feedback languages), and domain exception messages that name fields only without echoing candidate text. No Spring/JPA/HTTP imports, no repository, migration, token, or provider wiring. | RED: `./gradlew --no-daemon test --tests 'com.globalready.interview.domain.*'` failed to compile with 164 `cannot find symbol` errors for the missing domain types. GREEN: domain run 29 tests / 0 failures; full `./gradlew --no-daemon test` 34 tests / 0 failures (Testcontainers PostgreSQL 18.6 via colima socket); `./scripts/verify.sh fast` exits 0. | Issue #2 |
 | 2026-12-16 | Corrected README Docker instructions for Compose v2 and standalone Compose across startup, logs, stop, database-only, and port-change paths; backend runtime remains unchanged. | RED: `./scripts/verify.sh docs` reported the intended missing README markers. GREEN: `./scripts/verify.sh docs` exits 0; `git diff --check` exits 0. | README cross-platform fix |
 | 2026-12-12 | Added Dependabot `ignore` rules for major `eslint` in `/frontend` and major `eclipse-temurin`/`node` docker image updates, because ESLint 10 crashes `eslint-plugin-react` and the JDK 27/Node 26 images break the Java 25 toolchain and the unvalidated frontend build. Backend runtime, Gradle toolchain and images are unchanged. | `./scripts/verify.sh docs`; YAML parse of `.github/dependabot.yml`; PR CI `Documentation and contracts` | PR #31 / closed #27, #28 |
 | 2026-11-23 | Recorded the dependency line the merged Dependabot bumps actually left in place: Spring Boot 4.2.0, Springdoc 3.2.0 and Gradle wrapper 9.9.2; base image stays `eclipse-temurin:25`. No Java source change. | `./scripts/verify.sh docs`; `./scripts/verify.sh backend` on the merge result | PR #20 / PR #22 / PR #24 |
