@@ -261,4 +261,35 @@ class CandidateContextTest {
         assertEquals("targetRole must not contain control characters", controlException.getMessage());
         assertFalse(controlException.getMessage().contains(marker));
     }
+
+    @Test
+    void rehydrate_roundTripsFrozenContextAndValidatesIt() {
+        var context = CandidateContext.rehydrate(
+                ROLE_TEXT, PROFILE_TEXT, "Short JD", Language.EN, Language.VI, FROZEN_AT);
+
+        assertEquals(ROLE_TEXT, context.targetRole());
+        assertEquals(PROFILE_TEXT, context.profileText());
+        assertEquals("Short JD", context.jobDescriptionText());
+        assertEquals(Language.EN, context.interviewLanguage());
+        assertEquals(Language.VI, context.feedbackLanguage());
+        assertEquals(FROZEN_AT, context.frozenAt());
+        assertTrue(context.isFrozen());
+
+        assertThrows(InvalidCandidateContextException.class, () -> CandidateContext.rehydrate(
+                "  ", PROFILE_TEXT, null, Language.EN, Language.VI, FROZEN_AT));
+    }
+
+    @Test
+    void rehydrate_allowsEmptyUnfrozenDraftAndRejectsNullLanguages() {
+        var emptyDraft = CandidateContext.rehydrate("", "", null, Language.EN, Language.VI, null);
+
+        assertFalse(emptyDraft.isFrozen());
+        assertTrue(emptyDraft.targetRole().isEmpty());
+        assertTrue(emptyDraft.profileText().isEmpty());
+
+        assertThrows(InvalidCandidateContextException.class, () -> CandidateContext.rehydrate(
+                ROLE_TEXT, PROFILE_TEXT, null, null, Language.VI, null));
+        assertThrows(InvalidCandidateContextException.class, () -> CandidateContext.rehydrate(
+                ROLE_TEXT, PROFILE_TEXT, null, Language.EN, null, null));
+    }
 }
