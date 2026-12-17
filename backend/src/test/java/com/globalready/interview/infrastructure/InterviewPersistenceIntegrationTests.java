@@ -1,7 +1,7 @@
 package com.globalready.interview.infrastructure;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -91,11 +91,14 @@ class InterviewPersistenceIntegrationTests {
         var applied = flyway.info().applied();
         assertEquals(1, applied.length, "exactly one M2 migration should be applied");
         assertEquals("1", applied[0].getVersion().getVersion());
+    }
 
+    @Test
+    void onlyTheTwoApplicationTablesExist() {
         var tables = jdbcClient.sql("""
                         select table_name from information_schema.tables
-                        where table_schema = 'public' and table_name in
-                        ('anonymous_access_grant', 'interview_session')
+                        where table_schema = 'public'
+                          and table_name <> 'flyway_schema_history'
                         order by table_name
                         """)
                 .query(String.class)
@@ -104,7 +107,7 @@ class InterviewPersistenceIntegrationTests {
     }
 
     @Test
-    void grantSchemaHasOnlyTokenHashAndNoRawTokenColumn() {
+    void grantSchemaHasExactAllowListedColumns() {
         var columns = jdbcClient.sql("""
                         select column_name from information_schema.columns
                         where table_schema = 'public' and table_name = 'anonymous_access_grant'
@@ -116,32 +119,44 @@ class InterviewPersistenceIntegrationTests {
     }
 
     @Test
-    void sessionSchemaHasNoForbiddenPayloadColumns() {
-        var forbidden = List.of(
-                "raw_token", "token", "audio", "audio_bytes", "provider_payload",
-                "report_id", "question_text", "candidate_final_text", "transcript");
+    void sessionSchemaHasExactAllowListedColumns() {
         var columns = jdbcClient.sql("""
                         select column_name from information_schema.columns
                         where table_schema = 'public' and table_name = 'interview_session'
+                        order by column_name
                         """)
                 .query(String.class)
                 .list();
-        for (var column : columns) {
-            assertTrue(!forbidden.contains(column), "forbidden column present: " + column);
-        }
+        var expected = List.of(
+                "answered_turn_count", "context_frozen_at", "created_at", "ended_at",
+                "expires_at", "feedback_language", "grant_id", "id",
+                "interview_language", "job_description_text", "max_turns", "mode",
+                "profile_text", "started_at", "state", "target_role", "version");
+        assertEquals(expected, columns);
+        assertFalse(columns.contains("token"), "raw token column must not exist");
     }
 
     @Test
-    void expiresAtIndexesExist() {
+    void namedExpiresAtIndexesExistPerTable() {
         var indexes = jdbcClient.sql("""
-                        select indexname from pg_indexes
+                        select tablename || ':' || indexname || ':' || lower(indexdef)
+                        from pg_indexes
                         where schemaname = 'public'
-                          and tablename in ('anonymous_access_grant', 'interview_session')
-                          and indexdef ilike '%(expires_at)%'
+                          and indexname in
+                          ('idx_anonymous_access_grant_expires_at', 'idx_interview_session_expires_at')
+                        order by indexname
                         """)
                 .query(String.class)
                 .list();
-        assertTrue(indexes.size() >= 2, "both expires_at indexes must exist: " + indexes);
+        assertEquals(2, indexes.size(), "both named expires_at indexes must exist: " + indexes);
+        assertTrue(indexes.stream().anyMatch(index ->
+                        index.startsWith("anonymous_access_grant:idx_anonymous_access_grant_expires_at:")
+                                && index.contains("(expires_at)")),
+                "grant expires_at index must be on (expires_at): " + indexes);
+        assertTrue(indexes.stream().anyMatch(index ->
+                        index.startsWith("interview_session:idx_interview_session_expires_at:")
+                                && index.contains("(expires_at)")),
+                "session expires_at index must be on (expires_at): " + indexes);
     }
 
     @Test
@@ -208,6 +223,90 @@ class InterviewPersistenceIntegrationTests {
         assertNull(rehydrated.endedAt());
         assertEquals(CREATED_AT, rehydrated.createdAt());
         assertEquals(EXPIRES_AT.plusSeconds(24 * 60 * 60 - 15 * 60), rehydrated.expiresAt());
+    }
+
+    @Test
+    void draftSessionRoundTripsThroughEntityMapping() {
+        var grantId = persistGrant(nextTokenHash());
+        var original = InterviewSession.create(CLOCK);
+        var sessionId = tx().execute(status -> sessionRepository
+                .saveAndFlush(InterviewSessionEntity.fromDomain(grantId, original))
+                .getId());
+
+        var entity = tx().execute(status -> sessionRepository.findById(sessionId).orElseThrow());
+        assertEquals(grantId, entity.getGrantId());
+        assertEquals(0L, entity.getVersion());
+
+        var rehydrated = entity.toDomain();
+        assertEquals(sessionId, rehydrated.id());
+        assertEquals(InterviewSessionState.DRAFT, rehydrated.state());
+        assertEquals(InterviewMode.PROJECT_DEEP_DIVE, rehydrated.mode());
+        assertEquals(6, rehydrated.maxTurns());
+        assertEquals(0, rehydrated.answeredTurnCount());
+        assertEquals("", rehydrated.context().targetRole());
+        assertEquals("", rehydrated.context().profileText());
+        assertNull(rehydrated.context().jobDescriptionText());
+        assertEquals(Language.EN, rehydrated.context().interviewLanguage());
+        assertEquals(Language.VI, rehydrated.context().feedbackLanguage());
+        assertNull(rehydrated.context().frozenAt());
+        assertNull(rehydrated.startedAt());
+        assertNull(rehydrated.endedAt());
+        assertEquals(CREATED_AT, rehydrated.createdAt());
+        assertEquals(CREATED_AT.plusSeconds(24 * 60 * 60), rehydrated.expiresAt());
+    }
+
+    @Test
+    void repositoriesFindGrantsAndSessionsByHashAndGrantId() {
+        var tokenHash = nextTokenHash();
+        var grantId = persistGrant(tokenHash);
+        var sessionId = persistSession(grantId);
+
+        assertTrue(grantRepository.findByTokenHash(tokenHash).isPresent());
+        assertEquals(grantId, grantRepository.findByTokenHash(tokenHash).orElseThrow().getId());
+        assertTrue(grantRepository.findByTokenHash(nextTokenHash()).isEmpty());
+        assertTrue(grantRepository.existsByTokenHash(tokenHash));
+        assertFalse(grantRepository.existsByTokenHash(nextTokenHash()));
+
+        assertTrue(sessionRepository.findByGrantId(grantId).isPresent());
+        assertEquals(sessionId, sessionRepository.findByGrantId(grantId).orElseThrow().getId());
+        assertTrue(sessionRepository.existsByGrantId(grantId));
+        var missingGrantId = grantId + 1_000_000L;
+        assertTrue(sessionRepository.findByGrantId(missingGrantId).isEmpty());
+        assertFalse(sessionRepository.existsByGrantId(missingGrantId));
+    }
+
+    @Test
+    void answeredTurnCountCheckConstraintRejectsOutOfBounds() {
+        var grantId = persistGrant(nextTokenHash());
+        var sessionId = persistSession(grantId);
+
+        var constraints = jdbcClient.sql("""
+                        select conname from pg_constraint
+                        where conrelid = 'interview_session'::regclass
+                        """)
+                .query(String.class)
+                .list();
+        assertTrue(constraints.contains("ck_interview_session_answered_turns"),
+                "answered_turns check constraint must exist: " + constraints);
+
+        assertThrows(DataIntegrityViolationException.class, () -> tx().executeWithoutResult(status -> {
+            var entity = sessionRepository.findById(sessionId).orElseThrow();
+            entity.setAnsweredTurnCount(-1);
+            sessionRepository.saveAndFlush(entity);
+        }));
+        assertThrows(DataIntegrityViolationException.class, () -> tx().executeWithoutResult(status -> {
+            var entity = sessionRepository.findById(sessionId).orElseThrow();
+            entity.setAnsweredTurnCount(7);
+            sessionRepository.saveAndFlush(entity);
+        }));
+        tx().executeWithoutResult(status -> {
+            var entity = sessionRepository.findById(sessionId).orElseThrow();
+            entity.setAnsweredTurnCount(6);
+            sessionRepository.saveAndFlush(entity);
+        });
+        int persistedCount = tx().execute(status -> sessionRepository.findById(sessionId)
+                .orElseThrow().getAnsweredTurnCount());
+        assertEquals(6, persistedCount);
     }
 
     @Test

@@ -28,6 +28,8 @@ create table interview_session (
     expires_at timestamptz not null,
     version bigint not null default 0,
     constraint uq_interview_session_grant_id unique (grant_id),
+    constraint ck_interview_session_answered_turns
+        check (answered_turn_count >= 0 and answered_turn_count <= max_turns),
     constraint fk_interview_session_grant
         foreign key (grant_id) references anonymous_access_grant (id)
         on delete cascade
