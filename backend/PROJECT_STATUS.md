@@ -1,6 +1,6 @@
 # Backend Project Status
 
-Status: M1 runtime complete; canonical M2 Spring shadowing content-contract boundary ready for backlog planning
+Status: M1 runtime complete; interview domain model (Issue #2) landed as pure-Java domain types; canonical M2 Spring shadowing content-contract boundary ready for backlog planning
 Last updated: 2026-12-16
 
 ## Current capability
@@ -10,8 +10,13 @@ Last updated: 2026-12-16
 - Actuator health and OpenAPI endpoints.
 - Application health contributor reports `UP` in `zero-cost-local` mode.
 - Structured ECS logging, correlation IDs and an injected UTC `Clock`.
-- No anonymous access, InterviewSession, turn, report, fake gateway or Gemini
-  implementation yet.
+- Pure-Java `com.globalready.interview.domain` model (Issue #2): mutable
+  `InterviewSession` aggregate root with DRAFT/READY lifecycle, owned
+  `CandidateContext` frozen once at prepare, fixed mode/turns/24h expiry,
+  inclusive effective-expiry rejection, and field-only validation messages.
+  No persistence, endpoint, token, or provider wiring yet.
+- No anonymous access, InterviewSession persistence, turn, report, fake
+  gateway or Gemini implementation yet.
 
 ## Current delivery boundary
 
@@ -21,8 +26,11 @@ the browser, not Spring or the database, carries media bytes. No M2 endpoint,
 persistence, or media transport exists yet. M2 implementation may start only
 after the canonical PR is manually merged and ticket-manager Phase A receives
 the exact `APPROVE BOARD WRITE` approval to create implementation-ready M2
-Issues. Until then no M2 backlog is approved, and interview-first Issue #2
-remains stale rather than active work.
+Issues. Until then no M2 backlog is approved for M2 shadowing work. Issue #2
+(interview domain model) is owner-approved in-session work delivered by this
+PR as pure-Java domain types only; the adaptive interview runtime (turns,
+report, persistence, API, tokens, providers) remains future milestone work
+with no repository, migration, or endpoint added.
 
 ## Verification
 
@@ -46,6 +54,7 @@ provider payloads, or environment-file values here.
 
 | Date | Change | Verification | Reference |
 |---|---|---|---|
+| 2026-12-16 | Added the pure-Java interview domain model `com.globalready.interview.domain`: `InterviewSession` aggregate root (mutable, states DRAFT/READY/ACTIVE/ENDED/ABANDONED with no FAILED, only DRAFT/READY reachable now), owned immutable `CandidateContext` frozen once at DRAFT→READY prepare with `frozenAt` from the supplied `Clock`, fixed `PROJECT_DEEP_DIVE` mode and maxTurns 6, `expiresAt = createdAt + 24h`, inclusive effective expiry check `now >= expiresAt` with EXPIRED never stored, fail-closed context validation (non-blank targetRole/profileText, FR-013 length limits 200/20000/20000, C0+C1 control-character rejection permitting tab/newline/CR before stripping, EN interview / VI feedback languages), atomic copy-on-write edits, single clock read per operation, guarded `assertAccessible` read gate, fully invariant-enforcing `rehydrate`, and domain exception messages that name fields only without echoing candidate text. No Spring/JPA/HTTP imports, no repository, migration, token, or provider wiring. | RED: `./gradlew --no-daemon test --tests 'com.globalready.interview.domain.*'` failed to compile with 164 `cannot find symbol` errors for the missing domain types, then failed 4 invariant tests against the unhardened `rehydrate`/mutation design. GREEN: domain run 47 tests / 0 failures; full `./gradlew --no-daemon test` 52 tests / 0 failures with `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock` (Testcontainers PostgreSQL 18.6 via colima); `./scripts/verify.sh fast` exits 0. Review round: rehydrate rejection classes (id, expiry drift, turn count, freeze/timestamp consistency per state), length-boundary, C1 control chars, atomic-edit, single-clock, assertAccessible all covered. | Issue #2 |
 | 2026-12-16 | Corrected README Docker instructions for Compose v2 and standalone Compose across startup, logs, stop, database-only, and port-change paths; backend runtime remains unchanged. | RED: `./scripts/verify.sh docs` reported the intended missing README markers. GREEN: `./scripts/verify.sh docs` exits 0; `git diff --check` exits 0. | README cross-platform fix |
 | 2026-12-12 | Added Dependabot `ignore` rules for major `eslint` in `/frontend` and major `eclipse-temurin`/`node` docker image updates, because ESLint 10 crashes `eslint-plugin-react` and the JDK 27/Node 26 images break the Java 25 toolchain and the unvalidated frontend build. Backend runtime, Gradle toolchain and images are unchanged. | `./scripts/verify.sh docs`; YAML parse of `.github/dependabot.yml`; PR CI `Documentation and contracts` | PR #31 / closed #27, #28 |
 | 2026-11-23 | Recorded the dependency line the merged Dependabot bumps actually left in place: Spring Boot 4.2.0, Springdoc 3.2.0 and Gradle wrapper 9.9.2; base image stays `eclipse-temurin:25`. No Java source change. | `./scripts/verify.sh docs`; `./scripts/verify.sh backend` on the merge result | PR #20 / PR #22 / PR #24 |
