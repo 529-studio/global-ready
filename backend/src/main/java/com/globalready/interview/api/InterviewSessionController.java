@@ -1,6 +1,7 @@
 package com.globalready.interview.api;
 
 import com.globalready.interview.application.CreateInterviewSessionUseCase;
+import com.globalready.interview.application.DeleteInterviewSessionUseCase;
 import com.globalready.interview.application.EditInterviewSessionContextUseCase;
 import com.globalready.interview.application.PrepareInterviewSessionUseCase;
 import com.globalready.interview.application.ReadInterviewSessionUseCase;
@@ -24,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,13 +34,16 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 /**
  * Creates a draft interview session for a valid unbound grant, serves the
- * owned M2 session summary (Issue #6), and provides the conflict-safe
- * context edit and prepare transitions (Issue #7). Creation requires both
- * the anonymous bearer token and a session-creation Idempotency-Key; the
- * read requires only the bearer token; the context PATCH requires the
- * bearer and the caller's expectedVersion; prepare requires only the
- * bearer. Every response exposes the documented contract fields only and
- * never context text, token metadata, or fingerprints.
+ * owned M2 session summary (Issue #6), provides the conflict-safe context
+ * edit and prepare transitions (Issue #7), and deletes the owned session
+ * with its bound grant (Issue #8). Creation requires both the anonymous
+ * bearer token and a session-creation Idempotency-Key; the read requires
+ * only the bearer token; the context PATCH requires the bearer and the
+ * caller's expectedVersion; prepare requires only the bearer; DELETE
+ * requires only the bearer (no idempotency key — the recorded replay
+ * decision deletes the grant atomically, so replay cannot be recognised and
+ * returns the standard 401). Every response exposes the documented contract
+ * fields only and never context text, token metadata, or fingerprints.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -52,16 +57,19 @@ public class InterviewSessionController {
     private final ReadInterviewSessionUseCase readInterviewSession;
     private final EditInterviewSessionContextUseCase editInterviewSessionContext;
     private final PrepareInterviewSessionUseCase prepareInterviewSession;
+    private final DeleteInterviewSessionUseCase deleteInterviewSession;
 
     public InterviewSessionController(
             CreateInterviewSessionUseCase createInterviewSession,
             ReadInterviewSessionUseCase readInterviewSession,
             EditInterviewSessionContextUseCase editInterviewSessionContext,
-            PrepareInterviewSessionUseCase prepareInterviewSession) {
+            PrepareInterviewSessionUseCase prepareInterviewSession,
+            DeleteInterviewSessionUseCase deleteInterviewSession) {
         this.createInterviewSession = createInterviewSession;
         this.readInterviewSession = readInterviewSession;
         this.editInterviewSessionContext = editInterviewSessionContext;
         this.prepareInterviewSession = prepareInterviewSession;
+        this.deleteInterviewSession = deleteInterviewSession;
     }
 
     @PostMapping("/interview-sessions")
@@ -314,6 +322,71 @@ public class InterviewSessionController {
         var rawToken = extractBearerToken(authorization);
         var summary = prepareInterviewSession.prepareOwnedSession(rawToken, sessionId);
         return toVersionedResponse(summary);
+    }
+
+    /**
+     * Deletes the owned, unexpired M2 session together with its bound
+     * access grant in one transaction (docs §5.2 DELETE, Issue #8).
+     * Requires only the anonymous bearer token; no Idempotency-Key (the
+     * canonical contract forbids a new operation-specific idempotency key
+     * here, and the recorded replay decision makes replay recognition
+     * unnecessary). A missing/malformed/unknown bearer is the standard
+     * non-enumerating 401; a foreign id, an unbound grant, a nonexistent
+     * id, and an effectively expired session all return the same stable 404
+     * and delete nothing. After a successful 204 the token no longer
+     * resolves, so a repeated DELETE with the same token receives the
+     * byte-identical 401 of any unknown token (recorded non-enumerating
+     * replay outcome — the grant is the authorisation and is deleted
+     * atomically with the session).
+     */
+    @DeleteMapping("/interview-sessions/{sessionId}")
+    @Operation(summary = "Delete the owned session and its bound access grant.",
+            description = "Requires only the anonymous bearer token; no idempotency "
+                    + "key. Removes the session aggregate and its bound grant (the "
+                    + "grant also carries the creation-idempotency metadata) in one "
+                    + "transaction, so the deleted token can no longer authorise any "
+                    + "request. Repeated deletion: the same token afterwards "
+                    + "receives the same 401 as any unknown token — non-enumerating, "
+                    + "identical to a never-issued token. A foreign id, an unbound "
+                    + "grant, a nonexistent id, and an effectively expired session "
+                    + "all return the same stable 404 and delete nothing; expired "
+                    + "retained sessions are never purged here (physical purge is "
+                    + "deferred to M6). Responses never echo candidate text.",
+            parameters = {
+                    @Parameter(name = "Authorization", in = ParameterIn.HEADER, required = true,
+                            description = "Bearer anonymous access token; raw value is never stored or logged.",
+                            schema = @Schema(type = "string", format = "password")),
+                    @Parameter(name = "sessionId", in = ParameterIn.PATH, required = true,
+                            description = "Persisted session identifier.",
+                            schema = @Schema(type = "integer", format = "int64"))
+            })
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description =
+                    "Session and bound grant deleted; the token no longer "
+                            + "authorises any request."),
+            @ApiResponse(responseCode = "401", description =
+                    "Missing/invalid bearer grant, or a token whose grant was "
+                            + "already deleted by an earlier successful deletion "
+                            + "(non-enumerating replay outcome: identical to the "
+                            + "response for a never-issued token).",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description =
+                    "No owned unexpired session for this grant and id: foreign id, "
+                            + "unbound grant, nonexistent id, or effectively expired "
+                            + "session — indistinguishable by design; nothing is "
+                            + "deleted.",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ResponseEntity<Void> delete(
+            @Parameter(hidden = true)
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable("sessionId") long sessionId) {
+        var rawToken = extractBearerToken(authorization);
+        deleteInterviewSession.deleteOwnedSession(rawToken, sessionId);
+        return ResponseEntity.noContent().build();
     }
 
     private static InterviewSessionVersionedResponse toVersionedResponse(
