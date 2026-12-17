@@ -1,5 +1,9 @@
 # Global-Ready repository instructions
 
+These rules align with the organization-wide agent guidelines in
+`529-studio/projectKV` (`AGENTS.md` rules 1–14); project-specific invariants
+below take precedence where they are stricter.
+
 ## Sources of truth
 
 - Canonical Product Brief, SRS, ADRs, domain/data model, API contract,
@@ -81,6 +85,10 @@ interview milestone opens. They do not describe M2 or the current M1 runtime.
 - Never print or copy GitHub or provider tokens into chat, files, test output,
   issue bodies, or pull requests.
 - Do not add secrets to the repository.
+- **Zero hardcoded secrets**: all secrets load dynamically from gitignored
+  `.env` or environment variables; fallback values in code must be `""` or
+  fail-fast termination — never credential strings. Templates and
+  `.env.example` use uppercase angle-bracket placeholders only.
 - Do not weaken authentication, expiration, redaction, or transaction rules
   merely to make tests pass.
 
@@ -91,15 +99,33 @@ interview milestone opens. They do not describe M2 or the current M1 runtime.
 - Inspect git status and preserve user changes.
 - Work on one GitHub issue per branch.
 - Keep changes inside the issue scope. Record unrelated findings separately.
+- **Estimation mandate**: before starting any issue or task, provide an explicit
+  completion time estimate (active effort hours and delivery window) that
+  honestly reflects sound, root-cause implementation — never anchored to
+  shortcut effort.
+- **End-to-end bug reproduction**: when investigating a bug or regression,
+  reproduce the failure end-to-end from a real client perspective before
+  fixing; passing unit tests alone is never sufficient.
 - Do not commit, push, open a PR, modify GitHub Issues, or change Project fields
   unless the user explicitly authorizes that external write.
 - GitHub board writes require the exact approval phrase:
   APPROVE BOARD WRITE
 - Auto-merge must never be enabled; human review and manual merge are required.
+  When the owner delegates review/merge authority for a scoped batch in writing
+  (on record in the sprint conversation), the delegated scope may be
+  self-reviewed and merged with a create-merge-commit only after CI is fully
+  green and end-to-end evidence exists.
 - Changes to aggregates, state machines, transaction boundaries, idempotency,
   anonymous tokens, expiration, security, or database migrations are
   HUMAN-FIRST: propose the design and wait for human approval before coding.
 - Do not claim completion for checks that were not run.
+- **Living documentation**: whenever a task or PR lands, audit and synchronize
+  affected docs under `docs/`, the root `README.md`, and the status ledger; the
+  codebase, git history, and PR list are the sole source of truth.
+- **Manual E2E evidence**: before opening a PR or closing an issue, execute an
+  explicit manual scenario checklist against live running services (real HTTP,
+  real browser for UI) and capture empirical evidence; automated unit tests
+  alone never qualify a change as done.
 
 ## Project status discipline
 
@@ -136,6 +162,19 @@ interview milestone opens. They do not describe M2 or the current M1 runtime.
 - Documentation, media, and configuration-only work must define an executable
   validation first where practical; it must not invent a meaningless unit test
   merely to claim TDD.
+
+## Pull requests, documentation hygiene, and CI gate
+
+- Every PR description starts with `Close #<issue-number>` (or `Refs #<n>` only
+  for multi-stage preparatory PRs whose acceptance criteria complete later);
+  informal phrasing such as "Addresses #n" is prohibited. PRs follow
+  `.github/pull_request_template.md` when present.
+- Documentation is a recurring context cost: locate before reading (grep +
+  ranged reads), never duplicate content between always-loaded entry files and
+  on-demand docs, and keep large documents navigable with a table of contents.
+- A PR, task, or issue is never complete while any CI check, security scan, or
+  code-scanning alert is pending, failing, or flagged; resolve findings at root
+  cause on the feature branch with empirical verification.
 
 ## Verification commands
 
