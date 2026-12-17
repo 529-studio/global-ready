@@ -229,6 +229,15 @@ class AccessGrantIssuanceIntegrationTests {
                 "the OpenAPI document must contain /api/v1/access-grants");
 
         var operationSlice = docs.substring(docs.indexOf("\"/api/v1/access-grants\""));
+        // Bound the slice at the next documented path so assertions describe
+        // THIS operation only (Issue #7 added later operations to the
+        // document after this one; the previous end-of-document slice would
+        // otherwise read their requestBody).
+        var marker = docs.indexOf("\"/api/v1/access-grants\"");
+        var nextPathIndex = docs.indexOf("\"/api/v1/", marker + 1);
+        operationSlice = nextPathIndex < 0
+                ? operationSlice
+                : operationSlice.substring(0, nextPathIndex - marker);
         assertTrue(operationSlice.contains("\"post\""), "POST must be documented for /api/v1/access-grants");
         assertFalse(operationSlice.contains("\"requestBody\""), "issuance takes no request body");
         assertTrue(operationSlice.contains("\"201\""), "the 201 response must be documented");

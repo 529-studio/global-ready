@@ -20,6 +20,15 @@ import java.time.Instant;
  * owned {@link CandidateContextEmbeddable} is stored on the same row and the
  * session binds one-to-one to a grant. The entity never logs profile or job
  * description text.
+ *
+ * <p>Mapping directions (recorded Issue #7 update-path decision, closing the
+ * PR #39 review finding): {@link #fromDomain} is insert-only — it builds a
+ * detached instance with a null {@code @Version} for the first persist. Every
+ * later domain-to-persistence write must instead load the managed entity
+ * inside the transaction and call {@link #applyDomainUpdate(InterviewSession)},
+ * which copies mutable aggregate state onto the managed instance while
+ * preserving the identity and the loaded {@code @Version} so JPA issues an
+ * UPDATE and the optimistic-lock backstop stays effective.</p>
  */
 @Entity
 @Table(name = "interview_session")
@@ -68,6 +77,7 @@ public class InterviewSessionEntity {
     protected InterviewSessionEntity() {
     }
 
+    /** Insert-only mapping: builds a new detached entity for the first persist. */
     public static InterviewSessionEntity fromDomain(long grantId, InterviewSession session) {
         var entity = new InterviewSessionEntity();
         entity.id = session.id();
@@ -106,6 +116,28 @@ public class InterviewSessionEntity {
         this.answeredTurnCount = answeredTurnCount;
     }
 
+    /**
+     * Update mapping (Issue #7): copies the mutable aggregate state of the
+     * validated domain result onto this managed entity so dirty checking
+     * issues one UPDATE guarded by this instance's loaded {@code @Version}.
+     * Identity, grant binding, mode, maxTurns, and the immutable timestamps
+     * (createdAt/expiresAt) are never touched; an attempt to apply a result
+     * of a different aggregate is a programming error and fails fast.
+     * Public like the other cross-layer mapping methods ({@link #fromDomain},
+     * {@link #toDomain()}).
+     */
+    public void applyDomainUpdate(InterviewSession session) {
+        if (!java.util.Objects.equals(this.id, session.id())) {
+            throw new IllegalStateException(
+                    "applyDomainUpdate requires the domain result of the same aggregate");
+        }
+        this.state = session.state();
+        this.answeredTurnCount = session.answeredTurnCount();
+        this.context = CandidateContextEmbeddable.fromDomain(session.context());
+        this.startedAt = session.startedAt();
+        this.endedAt = session.endedAt();
+    }
+
     public Long getId() {
         return id;
     }
@@ -118,8 +150,24 @@ public class InterviewSessionEntity {
         return state;
     }
 
+    public InterviewMode getMode() {
+        return mode;
+    }
+
+    public int getMaxTurns() {
+        return maxTurns;
+    }
+
     public int getAnsweredTurnCount() {
         return answeredTurnCount;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getExpiresAt() {
+        return expiresAt;
     }
 
     public Long getVersion() {

@@ -1,6 +1,8 @@
 package com.globalready.interview.api;
 
 import com.globalready.interview.application.CreateInterviewSessionUseCase;
+import com.globalready.interview.application.EditInterviewSessionContextUseCase;
+import com.globalready.interview.application.PrepareInterviewSessionUseCase;
 import com.globalready.interview.application.ReadInterviewSessionUseCase;
 import com.globalready.interview.domain.GrantInvalidException;
 import com.globalready.interview.domain.InterviewSession;
@@ -20,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -28,12 +31,14 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PathVariable;
 
 /**
- * Creates a draft interview session for a valid unbound grant and serves the
- * owned M2 session summary (Issue #6). Creation requires both the anonymous
- * bearer token and a session-creation Idempotency-Key; the read requires
- * only the bearer token and no idempotency key. Every response exposes the
- * documented contract fields only and never context text, token metadata, or
- * fingerprints.
+ * Creates a draft interview session for a valid unbound grant, serves the
+ * owned M2 session summary (Issue #6), and provides the conflict-safe
+ * context edit and prepare transitions (Issue #7). Creation requires both
+ * the anonymous bearer token and a session-creation Idempotency-Key; the
+ * read requires only the bearer token; the context PATCH requires the
+ * bearer and the caller's expectedVersion; prepare requires only the
+ * bearer. Every response exposes the documented contract fields only and
+ * never context text, token metadata, or fingerprints.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -45,12 +50,18 @@ public class InterviewSessionController {
 
     private final CreateInterviewSessionUseCase createInterviewSession;
     private final ReadInterviewSessionUseCase readInterviewSession;
+    private final EditInterviewSessionContextUseCase editInterviewSessionContext;
+    private final PrepareInterviewSessionUseCase prepareInterviewSession;
 
     public InterviewSessionController(
             CreateInterviewSessionUseCase createInterviewSession,
-            ReadInterviewSessionUseCase readInterviewSession) {
+            ReadInterviewSessionUseCase readInterviewSession,
+            EditInterviewSessionContextUseCase editInterviewSessionContext,
+            PrepareInterviewSessionUseCase prepareInterviewSession) {
         this.createInterviewSession = createInterviewSession;
         this.readInterviewSession = readInterviewSession;
+        this.editInterviewSessionContext = editInterviewSessionContext;
+        this.prepareInterviewSession = prepareInterviewSession;
     }
 
     @PostMapping("/interview-sessions")
@@ -169,8 +180,156 @@ public class InterviewSessionController {
                 summary.expiresAt());
     }
 
-    private static InterviewSessionCreatedResponse toResponse(InterviewSession session) {
-        return new InterviewSessionCreatedResponse(
+    /**
+     * Replaces the complete candidate context of the owned, unexpired DRAFT
+     * session under optimistic version protection (docs §5.2 PATCH, Issue
+     * #7). Requires the anonymous bearer token and the caller's
+     * {@code expectedVersion}; no Idempotency-Key because the request
+     * replaces the complete context. A stale expectedVersion, or a lost
+     * concurrent write, returns the stable 409 SESSION_VERSION_CONFLICT; a
+     * non-DRAFT session returns 409 SESSION_INVALID_STATE; invalid context
+     * returns 422 SESSION_CONTEXT_INVALID. The response is the eight-field
+     * versioned summary (recorded decision: the client needs the advanced
+     * version for the next PATCH; the GET summary stays seven fields).
+     */
+    @PatchMapping("/interview-sessions/{sessionId}/context")
+    @Operation(summary = "Replace the complete context of the owned DRAFT session.",
+            description = "Requires the anonymous bearer token and the expectedVersion "
+                    + "of the caller's last known state; no idempotency key because "
+                    + "the request replaces the complete context. A stale version or "
+                    + "a lost concurrent write is 409; a non-DRAFT session is 409; "
+                    + "invalid replacement context is 422. Responses never echo "
+                    + "candidate text.",
+            parameters = {
+                    @Parameter(name = "Authorization", in = ParameterIn.HEADER, required = true,
+                            description = "Bearer anonymous access token; raw value is never stored or logged.",
+                            schema = @Schema(type = "string", format = "password")),
+                    @Parameter(name = "sessionId", in = ParameterIn.PATH, required = true,
+                            description = "Persisted session identifier.",
+                            schema = @Schema(type = "integer", format = "int64"))
+            })
+    @SecurityRequirement(name = "bearerAuth")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(description =
+            "Complete replacement context with the expected optimistic version.",
+            required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ContextEditRequestDto.class)))
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description =
+                    "Context replaced; version advanced.",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = InterviewSessionVersionedResponse.class))),
+            @ApiResponse(responseCode = "400", description =
+                    "Malformed request body or missing expectedVersion.",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "401", description =
+                    "Missing/invalid bearer grant (no existence information).",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description =
+                    "No owned unexpired session for this grant and id: foreign id, "
+                            + "unbound grant, nonexistent id, or effectively expired "
+                            + "session — indistinguishable by design.",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description =
+                    "Stale expectedVersion or lost concurrent write "
+                            + "(SESSION_VERSION_CONFLICT), or the session is no longer "
+                            + "DRAFT (SESSION_INVALID_STATE).",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "422", description = "Replacement context invalid.",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public InterviewSessionVersionedResponse editContext(
+            @Parameter(hidden = true)
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable("sessionId") long sessionId,
+            @jakarta.validation.Valid @RequestBody ContextEditRequestDto request) {
+        var rawToken = extractBearerToken(authorization);
+        var summary = editInterviewSessionContext.editOwnedContext(
+                new EditInterviewSessionContextUseCase.ContextEditRequest(
+                        request.targetRole(), request.profileText(),
+                        request.jobDescriptionText(), request.expectedVersion()),
+                rawToken,
+                sessionId);
+        return toVersionedResponse(summary);
+    }
+
+    /**
+     * Prepares the owned, unexpired DRAFT session: validates the context,
+     * freezes it exactly once, and transitions DRAFT to READY (docs §5.2
+     * POST prepare, Issue #7). Requires only the anonymous bearer token; no
+     * Idempotency-Key. A repeated call in READY is idempotent and returns
+     * the existing result without mutation; other non-preparable states
+     * return 409 SESSION_INVALID_STATE; stored context that fails
+     * validation returns 422.
+     */
+    @PostMapping("/interview-sessions/{sessionId}/prepare")
+    @Operation(summary = "Prepare the owned DRAFT session (freeze context, DRAFT → READY).",
+            description = "Requires only the anonymous bearer token; no idempotency "
+                    + "key. Validates the stored context, freezes it exactly once, "
+                    + "and transitions DRAFT to READY. A repeated call in READY "
+                    + "returns the existing result without mutation; invalid stored "
+                    + "context is 422; a non-preparable state is 409. Responses "
+                    + "never echo candidate text.",
+            parameters = {
+                    @Parameter(name = "Authorization", in = ParameterIn.HEADER, required = true,
+                            description = "Bearer anonymous access token; raw value is never stored or logged.",
+                            schema = @Schema(type = "string", format = "password")),
+                    @Parameter(name = "sessionId", in = ParameterIn.PATH, required = true,
+                            description = "Persisted session identifier.",
+                            schema = @Schema(type = "integer", format = "int64"))
+            })
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description =
+                    "Session prepared (or idempotent READY replay); version advanced "
+                            + "only when the transition happened.",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = InterviewSessionVersionedResponse.class))),
+            @ApiResponse(responseCode = "401", description =
+                    "Missing/invalid bearer grant (no existence information).",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "404", description =
+                    "No owned unexpired session for this grant and id: foreign id, "
+                            + "unbound grant, nonexistent id, or effectively expired "
+                            + "session — indistinguishable by design.",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description =
+                    "The session state cannot prepare (SESSION_INVALID_STATE).",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "422", description = "Stored context invalid.",
+                    content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public InterviewSessionVersionedResponse prepare(
+            @Parameter(hidden = true)
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable("sessionId") long sessionId) {
+        var rawToken = extractBearerToken(authorization);
+        var summary = prepareInterviewSession.prepareOwnedSession(rawToken, sessionId);
+        return toVersionedResponse(summary);
+    }
+
+    private static InterviewSessionVersionedResponse toVersionedResponse(
+            EditInterviewSessionContextUseCase.VersionedSessionSummary summary) {
+        return new InterviewSessionVersionedResponse(
+                summary.id(),
+                summary.state(),
+                summary.mode(),
+                summary.maxTurns(),
+                summary.answeredTurnCount(),
+                summary.createdAt(),
+                summary.expiresAt(),
+                summary.version());
+    }
+
+    private static InterviewSessionCreatedResponse toResponse(InterviewSession session) {        return new InterviewSessionCreatedResponse(
                 session.id(),
                 session.state().name(),
                 session.mode().name(),
@@ -210,5 +369,28 @@ public class InterviewSessionController {
             @Schema(description = "Optional pasted job description, at most 20000 characters.")
             @Size(max = 20000, message = "jobDescriptionText exceeds maximum length")
             String jobDescriptionText) {
+    }
+
+    @Schema(description = "Complete replacement context with the caller's expected "
+            + "optimistic version (docs §5.2 PATCH).")
+    record ContextEditRequestDto(
+
+            @Schema(description = "Non-blank target role, at most 200 characters.")
+            @NotNull(message = "targetRole must not be blank")
+            String targetRole,
+
+            @Schema(description = "Non-blank profile/CV/project text, at most 20000 characters.")
+            @NotNull(message = "profileText must not be blank")
+            String profileText,
+
+            @Schema(description = "Optional replacement job description; a whitespace-only "
+                    + "value clears the stored text, at most 20000 characters.")
+            @Size(max = 20000, message = "jobDescriptionText exceeds maximum length")
+            String jobDescriptionText,
+
+            @Schema(description = "Optimistic version the caller last read; a stale value "
+                    + "is rejected with 409 SESSION_VERSION_CONFLICT.")
+            @NotNull(message = "expectedVersion must not be null")
+            Long expectedVersion) {
     }
 }
