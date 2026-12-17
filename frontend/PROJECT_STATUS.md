@@ -1,16 +1,24 @@
 # Frontend Project Status
 
-Status: M1 shell complete; canonical M2 shadowing practice boundary ready for backlog planning
-Last updated: 2026-12-16
+Status: M1 shell complete; Issue #9 browser access-token boundary added as unused infrastructure
+Last updated: 2026-12-18
 
 ## Current capability
 
 - Node 24.19.0, Next.js 16.3.2 App Router, React 19.2.8 and strict TypeScript.
 - Static M1 checkpoint page with truthful local/zero-cost messaging.
 - Deterministic lint, type generation/typecheck and production build.
+- Anonymous access-token boundary (Issue #9): `src/lib/access-token-store.ts`
+  retains the raw bearer token in sessionStorage only under one constant key;
+  `src/lib/api-client.ts` supplies Authorization-only bearer headers (never in
+  URLs, bodies, or logs), reuses one session-creation Idempotency-Key per
+  operation across retries (fresh key on explicit reset), clears the token
+  after successful session DELETE (204) and unrecoverable 401
+  GRANT_INVALID/GRANT_EXPIRED responses, and persists no CV/JD/session/error
+  content. No page or component consumes these modules yet; no M2 route,
+  player, learner state, or media path exists.
 - No anonymous access storage, setup form, interview state, speech controls,
   turns or report UI yet.
-
 ## Current delivery boundary
 
 The frontend M1 shell is complete. Canonical v0.3 defines the next product
@@ -45,6 +53,7 @@ values.
 
 | Date | Change | Verification | Reference |
 |---|---|---|---|
+| 2026-12-18 | Established the browser session-token boundary as unused infrastructure: sessionStorage-only token store under one constant key, dependency-free api-client supplying Authorization-only bearer headers and operation-scoped session-creation Idempotency-Key reuse (fresh key on explicit reset), clearing after successful session DELETE (204) and unrecoverable 401 GRANT_INVALID/GRANT_EXPIRED, and no CV/JD/session-response/error-body persistence; M1 static page unchanged and no UI consumes the modules yet. Capability/limitation: token boundary proven at module level; setup-form wiring deliberately deferred to Issue #10. | RED→GREEN: `cd frontend && node --test tests/*.test.mjs` failed 7/7 on missing modules, then passed 7/7 (store/read/clear roundtrip; Authorization-header-only placement with URL/body exclusion; zero localStorage calls; same-operation Idempotency-Key reuse after simulated network failure; new-operation key separation; clear-after-DELETE and clear-on-401 with only-token-key write evidence; static source scan for console/localStorage/cookie/IndexedDB/token-in-URL). Same 7/7 inside pinned `node:24.19.0-alpine3.24` container. `npm run check` exit 0; `./scripts/verify.sh fast` → `verify: fast ok`. No live-browser E2E run — that gate lands with Issue #10's Playwright flow. | Issue #9 / feat/9-frontend-token-boundary |
 | 2026-12-16 | Corrected README Docker instructions for Compose v2 and standalone Compose across startup, logs, stop, database-only, and port-change paths; frontend runtime remains unchanged. | RED: `./scripts/verify.sh docs` reported the two intended missing README markers. GREEN: `./scripts/verify.sh docs` exits 0; `git diff --check` exits 0. | README cross-platform fix |
 | 2026-08-28 | Rewrote the publish-ready README with verified application startup, local backend/frontend development, shared verification, configuration, and troubleshooting paths; frontend runtime remains unchanged. | RED: `./scripts/verify.sh docs` reported the four intended missing README markers. GREEN: `./scripts/verify.sh docs` exits 0; `git diff --check` exits 0. | PR #18 / README clarity update |
 | 2026-08-28 | Reconciled the M0.3 design record as adopted audit input and set the honest runtime gate: M1 frontend shell is complete, M2 `/practice` is ready only for backlog planning, and no M2 route, learner state, or media path exists. | `./scripts/verify.sh fast`; `./scripts/verify.sh full`; `./scripts/verify.sh docs`; `./scripts/verify.sh smoke`; `git diff --check` | Issue #17 / Task 7 |
