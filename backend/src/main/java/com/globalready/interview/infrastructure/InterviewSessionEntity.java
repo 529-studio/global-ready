@@ -68,7 +68,7 @@ public class InterviewSessionEntity {
     protected InterviewSessionEntity() {
     }
 
-    static InterviewSessionEntity fromDomain(long grantId, InterviewSession session) {
+    public static InterviewSessionEntity fromDomain(long grantId, InterviewSession session) {
         var entity = new InterviewSessionEntity();
         entity.id = session.id();
         entity.grantId = grantId;
@@ -84,7 +84,7 @@ public class InterviewSessionEntity {
         return entity;
     }
 
-    InterviewSession toDomain() {
+    public InterviewSession toDomain() {
         if (mode != InterviewMode.PROJECT_DEEP_DIVE) {
             throw new IllegalStateException("stored mode must be PROJECT_DEEP_DIVE");
         }

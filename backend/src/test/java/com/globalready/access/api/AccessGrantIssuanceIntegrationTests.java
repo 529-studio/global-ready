@@ -194,13 +194,19 @@ class AccessGrantIssuanceIntegrationTests {
                 .query((rs, rowNum) -> {
                     var metaData = rs.getMetaData();
                     for (int column = 1; column <= metaData.getColumnCount(); column++) {
+                        var name = metaData.getColumnName(column);
+                        if (name.startsWith("session_creation_")) {
+                            // Idempotency metadata is set only when a session
+                            // is created, not at issuance.
+                            continue;
+                        }
                         var value = rs.getString(column);
                         assertNotNull(value,
-                                "column " + metaData.getColumnName(column) + " must be populated");
+                                "column " + name + " must be populated");
                         assertNotEquals(issued, value,
-                                "column " + metaData.getColumnName(column) + " must not hold the raw token");
+                                "column " + name + " must not hold the raw token");
                         assertFalse(value.contains(issued),
-                                "column " + metaData.getColumnName(column) + " must not embed the raw token");
+                                "column " + name + " must not embed the raw token");
                     }
                     return null;
                 })

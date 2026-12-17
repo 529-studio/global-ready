@@ -29,6 +29,20 @@ public class AnonymousAccessGrantEntity {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /**
+     * SHA-256 hex of the presented session-creation idempotency key; null
+     * while the grant is unbound. Stored only as a hash (BR-011, NFR-023).
+     */
+    @Column(name = "session_creation_idempotency_key_hash", length = 64)
+    private String sessionCreationIdempotencyKeyHash;
+
+    /**
+     * SHA-256 hex of the canonicalised session-creation request; null while
+     * the grant is unbound. Never contains candidate text.
+     */
+    @Column(name = "session_creation_request_fingerprint", length = 64)
+    private String sessionCreationRequestFingerprint;
+
     protected AnonymousAccessGrantEntity() {
     }
 
@@ -40,6 +54,25 @@ public class AnonymousAccessGrantEntity {
 
     public static AnonymousAccessGrantEntity create(String tokenHash, Instant createdAt, Instant expiresAt) {
         return new AnonymousAccessGrantEntity(tokenHash, createdAt, expiresAt);
+    }
+
+    /**
+     * Records the session-creation idempotency metadata on this grant. Called
+     * only inside the creation transaction, immediately before the session
+     * insert, so a rollback removes both together.
+     */
+    public void bindSessionCreation(
+            String idempotencyKeyHash, String requestFingerprint) {
+        this.sessionCreationIdempotencyKeyHash = idempotencyKeyHash;
+        this.sessionCreationRequestFingerprint = requestFingerprint;
+    }
+
+    public String getSessionCreationIdempotencyKeyHash() {
+        return sessionCreationIdempotencyKeyHash;
+    }
+
+    public String getSessionCreationRequestFingerprint() {
+        return sessionCreationRequestFingerprint;
     }
 
     public Long getId() {

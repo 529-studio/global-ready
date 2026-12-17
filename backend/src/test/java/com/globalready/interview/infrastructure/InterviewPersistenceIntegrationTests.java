@@ -89,8 +89,9 @@ class InterviewPersistenceIntegrationTests {
     @Test
     void cleanMigrationAppliesOnceAndHibernateValidates() {
         var applied = flyway.info().applied();
-        assertEquals(1, applied.length, "exactly one M2 migration should be applied");
+        assertEquals(2, applied.length, "exactly two migrations should be applied");
         assertEquals("1", applied[0].getVersion().getVersion());
+        assertEquals("2", applied[1].getVersion().getVersion());
     }
 
     @Test
@@ -115,7 +116,9 @@ class InterviewPersistenceIntegrationTests {
                         """)
                 .query(String.class)
                 .list();
-        assertEquals(List.of("created_at", "expires_at", "id", "token_hash"), columns);
+        assertEquals(List.of("created_at", "expires_at", "id",
+                "session_creation_idempotency_key_hash",
+                "session_creation_request_fingerprint", "token_hash"), columns);
     }
 
     @Test
