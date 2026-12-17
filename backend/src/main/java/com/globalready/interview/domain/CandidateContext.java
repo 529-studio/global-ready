@@ -82,6 +82,40 @@ public final class CandidateContext {
     }
 
     /**
+     * Rehydrates a persisted context, enforcing every invariant before the
+     * instance exists. An unfrozen context may still be the empty draft, so it
+     * is only validated once it carries a freeze stamp; frozen context is
+     * fully validated. This is the single path that keeps stored rows honest.
+     *
+     * @throws InvalidCandidateContextException on invalid frozen values
+     */
+    public static CandidateContext rehydrate(
+            String targetRole,
+            String profileText,
+            String jobDescriptionText,
+            Language interviewLanguage,
+            Language feedbackLanguage,
+            Instant frozenAt) {
+        if (interviewLanguage == null) {
+            throw new InvalidCandidateContextException("interviewLanguage must not be null");
+        }
+        if (feedbackLanguage == null) {
+            throw new InvalidCandidateContextException("feedbackLanguage must not be null");
+        }
+        var context = new CandidateContext(
+                targetRole,
+                profileText,
+                jobDescriptionText,
+                interviewLanguage,
+                feedbackLanguage,
+                frozenAt);
+        if (frozenAt != null) {
+            context.validate();
+        }
+        return context;
+    }
+
+    /**
      * Returns a new context with the supplied complete text while this
      * context is still editable; rejects the edit once frozen. All values are
      * validated before the new instance is built, so a rejection leaves this
