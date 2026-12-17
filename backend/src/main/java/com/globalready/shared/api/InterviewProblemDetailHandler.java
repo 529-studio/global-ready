@@ -6,6 +6,8 @@ import com.globalready.interview.domain.GrantInvalidException;
 import com.globalready.interview.domain.IdempotencyKeyReusedException;
 import com.globalready.interview.domain.InvalidCandidateContextException;
 import com.globalready.interview.domain.MissingIdempotencyKeyException;
+import com.globalready.interview.domain.SessionNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -13,11 +15,19 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Maps interview creation failures to stable ProblemDetail responses per the
- * canonical API conventions (docs §4): stable type URI, title, status,
- * detail, instance, code, correlationId, and retryable. Details name fields
- * or categories only and never echo candidate text, tokens, keys, hashes, or
- * other rows' existence.
+ * Maps interview creation and read failures to stable ProblemDetail responses
+ * per the canonical API conventions (docs §4): stable type URI, title,
+ * status, detail, instance, code, correlationId, and retryable. Details name
+ * fields or categories only and never echo candidate text, tokens, keys,
+ * hashes, or other rows' existence.
+ *
+ * <p>Expiry mapping distinction (recorded Issue #6 decision):
+ * {@link com.globalready.interview.domain.ExpiredSessionAccessException}
+ * never reaches this handler directly — the read use case catches it and
+ * raises {@link SessionNotFoundException}, so an expired bound session maps
+ * to the same non-enumerating 404 as a foreign or nonexistent session.
+ * {@link GrantExpiredException} (an expired unbound grant, access layer)
+ * keeps its creation-time 401 from Issue #5.</p>
  */
 @RestControllerAdvice
 public class InterviewProblemDetailHandler {
@@ -25,10 +35,29 @@ public class InterviewProblemDetailHandler {
     private static final String PROBLEMS_BASE = "https://global-ready.dev/problems/";
     private static final String CREATE_PATH = "/api/v1/interview-sessions";
 
+    @ExceptionHandler(SessionNotFoundException.class)
+    ProblemDetail sessionNotFound(
+            SessionNotFoundException exception, HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "session-not-found", "Session not found",
+                "No owned unexpired session exists for this grant.",
+                "SESSION_NOT_FOUND", false, currentPath(request));
+    }
+
+    /**
+     * Resolves the caller-supplied request path for the ProblemDetail
+     * instance. Path variables and query strings stay out; the value is
+     * whatever the caller already typed, so it leaks nothing.
+     */
+    private static String currentPath(HttpServletRequest request) {
+        var path = request.getRequestURI();
+        return path == null || path.isBlank() ? CREATE_PATH : path;
+    }
+
     @ExceptionHandler(GrantInvalidException.class)
-    ProblemDetail grantInvalid(GrantInvalidException exception) {
+    ProblemDetail grantInvalid(GrantInvalidException exception, HttpServletRequest request) {
         return problem(HttpStatus.UNAUTHORIZED, "grant-invalid", "Grant required",
-                "A valid anonymous access grant is required.", "GRANT_INVALID", false);
+                "A valid anonymous access grant is required.", "GRANT_INVALID", false,
+                currentPath(request));
     }
 
     @ExceptionHandler(GrantExpiredException.class)
@@ -72,10 +101,16 @@ public class InterviewProblemDetailHandler {
     private ProblemDetail problem(
             HttpStatus status, String slug, String title, String detail,
             String code, boolean retryable) {
+        return problem(status, slug, title, detail, code, retryable, CREATE_PATH);
+    }
+
+    private ProblemDetail problem(
+            HttpStatus status, String slug, String title, String detail,
+            String code, boolean retryable, String instance) {
         var problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setType(java.net.URI.create(PROBLEMS_BASE + slug));
         problem.setTitle(title);
-        problem.setInstance(java.net.URI.create(CREATE_PATH));
+        problem.setInstance(java.net.URI.create(instance));
         problem.setProperty("code", code);
         problem.setProperty("retryable", retryable);
         var correlationId = MDC.get("correlationId");
