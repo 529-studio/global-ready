@@ -5,8 +5,10 @@ import com.globalready.interview.domain.GrantExpiredException;
 import com.globalready.interview.domain.GrantInvalidException;
 import com.globalready.interview.domain.IdempotencyKeyReusedException;
 import com.globalready.interview.domain.InvalidCandidateContextException;
+import com.globalready.interview.domain.InvalidSessionTransitionException;
 import com.globalready.interview.domain.MissingIdempotencyKeyException;
 import com.globalready.interview.domain.SessionNotFoundException;
+import com.globalready.interview.domain.SessionVersionConflictException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
@@ -15,19 +17,25 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Maps interview creation and read failures to stable ProblemDetail responses
- * per the canonical API conventions (docs §4): stable type URI, title,
- * status, detail, instance, code, correlationId, and retryable. Details name
- * fields or categories only and never echo candidate text, tokens, keys,
- * hashes, or other rows' existence.
+ * Maps interview creation, read, edit, and prepare failures to stable
+ * ProblemDetail responses per the canonical API conventions (docs §4):
+ * stable type URI, title, status, detail, instance, code, correlationId,
+ * and retryable. Details name fields or categories only and never echo
+ * candidate text, tokens, keys, hashes, or other rows' existence.
  *
  * <p>Expiry mapping distinction (recorded Issue #6 decision):
  * {@link com.globalready.interview.domain.ExpiredSessionAccessException}
- * never reaches this handler directly — the read use case catches it and
- * raises {@link SessionNotFoundException}, so an expired bound session maps
+ * never reaches this handler directly — the read/write use cases catch it
+ * and raise {@link SessionNotFoundException}, so an expired bound session maps
  * to the same non-enumerating 404 as a foreign or nonexistent session.
  * {@link GrantExpiredException} (an expired unbound grant, access layer)
  * keeps its creation-time 401 from Issue #5.</p>
+ *
+ * <p>Issue #7 additions: {@link SessionVersionConflictException} maps to 409
+ * {@code SESSION_VERSION_CONFLICT} (stale expectedVersion or a lost
+ * concurrent write, storage version never revealed) and
+ * {@link InvalidSessionTransitionException} maps to 409
+ * {@code SESSION_INVALID_STATE}; both carry a request-aware instance.</p>
  */
 @RestControllerAdvice
 public class InterviewProblemDetailHandler {
@@ -96,6 +104,34 @@ public class InterviewProblemDetailHandler {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "session-context-invalid",
                 "Session context invalid",
                 exception.getMessage(), "SESSION_CONTEXT_INVALID", false);
+    }
+
+    /**
+     * Stable 409 for a stale {@code expectedVersion} or a write that lost a
+     * concurrent commit (Issue #7). The problem never reveals the stored
+     * version value.
+     */
+    @ExceptionHandler(SessionVersionConflictException.class)
+    ProblemDetail sessionVersionConflict(
+            SessionVersionConflictException exception, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "session-version-conflict",
+                "Session version conflict",
+                "The session was changed concurrently; reload it and retry with "
+                        + "the current version.",
+                "SESSION_VERSION_CONFLICT", false, currentPath(request));
+    }
+
+    /**
+     * Stable 409 for an operation invalid in the session's current state
+     * (editing frozen context, preparing from a non-preparable state). The
+     * domain message names the rule, never candidate content.
+     */
+    @ExceptionHandler(InvalidSessionTransitionException.class)
+    ProblemDetail invalidSessionTransition(
+            InvalidSessionTransitionException exception, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "session-invalid-state",
+                "Session state conflict",
+                exception.getMessage(), "SESSION_INVALID_STATE", false, currentPath(request));
     }
 
     private ProblemDetail problem(

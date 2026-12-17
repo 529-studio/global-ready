@@ -201,6 +201,62 @@ class InterviewPersistenceIntegrationTests {
         }));
     }
 
+    /**
+     * Issue #7 update path (PR #39 review finding): the domain-driven update
+     * mapping {@code applyDomainUpdate} must produce an UPDATE on the managed
+     * row (never an INSERT), advance the optimistic version exactly once,
+     * and a stale writer applying a domain result onto a detached instance is
+     * rejected with {@link OptimisticLockingFailureException}.
+     */
+    @Test
+    void domainUpdatePathIssuesVersionedUpdateAndStaleDomainWriteIsRejected() {
+        var grantId = persistGrant(nextTokenHash());
+        var sessionId = tx().execute(status -> sessionRepository
+                .saveAndFlush(InterviewSessionEntity.fromDomain(
+                        grantId, InterviewSession.create(CLOCK)))
+                .getId());
+
+        // A detached snapshot taken before the write (the concurrent reader's
+        // view, version 0).
+        var detached = tx().execute(status -> sessionRepository.findById(sessionId).orElseThrow());
+        assertEquals(0L, detached.getVersion());
+
+        // First writer: load managed, run the domain transition, apply the
+        // domain result to the MANAGED entity, flush.
+        tx().execute(status -> {
+            var managed = sessionRepository.findById(sessionId).orElseThrow();
+            var domain = managed.toDomain();
+            domain.editContext(CLOCK, "Patched Role", "Patched profile.", null);
+            managed.applyDomainUpdate(domain);
+            sessionRepository.saveAndFlush(managed);
+            return null;
+        });
+
+        var afterFirstWrite = tx().execute(status -> sessionRepository.findById(sessionId).orElseThrow());
+        assertEquals("Patched Role", afterFirstWrite.toDomain().context().targetRole());
+        assertEquals(1L, afterFirstWrite.getVersion());
+        assertEquals(1, jdbcClient.sql("select count(*) from interview_session where id = ?")
+                .param(sessionId).query(Long.class).single(),
+                "the update path must UPDATE the row, never INSERT a second one");
+
+        // Second writer on the stale detached snapshot: applying a domain
+        // result built from the stale view must be rejected by the version
+        // backstop, not silently overwrite the newer row.
+        var staleDomain = tx().execute(status -> detached.toDomain());
+        staleDomain.editContext(CLOCK, "Stale Role", "Stale profile.", null);
+        assertThrows(OptimisticLockingFailureException.class, () -> tx().execute(status -> {
+            detached.applyDomainUpdate(staleDomain);
+            return sessionRepository.saveAndFlush(detached);
+        }));
+
+        // The committed row still carries the first writer's values.
+        tx().executeWithoutResult(status -> {
+            var managed = sessionRepository.findById(sessionId).orElseThrow();
+            assertEquals("Patched Role", managed.toDomain().context().targetRole());
+            assertEquals(1L, managed.getVersion());
+        });
+    }
+
     @Test
     void sessionRoundTripsThroughEntityMapping() {
         var grantId = persistGrant(nextTokenHash());
