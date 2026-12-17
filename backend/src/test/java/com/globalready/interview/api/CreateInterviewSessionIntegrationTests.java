@@ -258,6 +258,43 @@ class CreateInterviewSessionIntegrationTests {
     }
 
     @Test
+    void delimiterAmbiguityAcrossFieldsIsIdempotencyConflictNotReplay() throws Exception {
+        fixedClock();
+        var rawToken = givenUnboundGrant("raw-token-pipe-shift");
+
+        // ("a|b", "c", JD) and ("a", "b|c", JD) are semantically different
+        // inputs; before escaping they canonicalised to the same string
+        // ("a|b|c|<nul>"-shaped) and this replay wrongly returned 200 with
+        // the first session instead of 409.
+        var first = createSession(rawToken, IDENTITY_KEY,
+                body("a|b", "c", JOB_DESCRIPTION));
+        assertThat(first.getResponse().getStatus()).isEqualTo(201);
+        var firstBody = first.getResponse().getContentAsString();
+
+        var shifted = createSession(rawToken, IDENTITY_KEY,
+                body("a", "b|c", JOB_DESCRIPTION));
+
+        assertThat(shifted.getResponse().getStatus()).isEqualTo(409);
+        var problem = objectMapper.readTree(shifted.getResponse().getContentAsString());
+        assertThat(problem.get("code").asText()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(problem.get("type").asText())
+                .isEqualTo("https://global-ready.dev/problems/idempotency-key-reused");
+        assertThat(problem.get("status").asInt()).isEqualTo(409);
+        var raw = shifted.getResponse().getContentAsString();
+        assertThat(raw).doesNotContain("a|b");
+        assertThat(raw).doesNotContain("b|c");
+
+        // Only the first session exists; the shifted replay created nothing.
+        var rows = jdbcClient.sql("select count(*) from interview_session")
+                .query(Long.class).single();
+        assertThat(rows).isEqualTo(1);
+        var replayed = createSession(rawToken, IDENTITY_KEY,
+                body("a|b", "c", JOB_DESCRIPTION));
+        assertThat(replayed.getResponse().getStatus()).isEqualTo(200);
+        assertThat(replayed.getResponse().getContentAsString()).isEqualTo(firstBody);
+    }
+
+    @Test
     void differentKeyOnBoundGrantIsGrantAlreadyBoundWithoutExposure() throws Exception {
         fixedClock();
         var rawToken = givenUnboundGrant("raw-token-bound");
