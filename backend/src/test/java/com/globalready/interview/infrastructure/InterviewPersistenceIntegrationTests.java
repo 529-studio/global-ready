@@ -54,6 +54,9 @@ class InterviewPersistenceIntegrationTests {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    @Autowired
+    private com.globalready.interview.application.DeleteInterviewSessionUseCase deleteInterviewSession;
+
     @AfterEach
     void cleanPersistedRows() {
         jdbcClient.sql("delete from anonymous_access_grant").update();
@@ -389,5 +392,44 @@ class InterviewPersistenceIntegrationTests {
         assertEquals(0, sessionRepository.count());
         assertEquals(1, grantRepository.count());
         assertTrue(grantRepository.findById(grantId).isPresent());
+    }
+
+    /**
+     * Issue #8 delete contract: the owned delete use case removes the
+     * session row, the bound grant row, and the creation-idempotency
+     * metadata stored on that grant in one transaction. Before the
+     * implementation exists the use case does not resolve yet, so this test
+     * fails to compile (RED) and, once wired, proves the atomic removal
+     * against real PostgreSQL.
+     */
+    @Test
+    void ownedDeleteUseCaseRemovesSessionGrantAndIdempotencyMetadataTogether() {
+        var rawBearer = "raw-bearer-delete-persistence-test";
+        var grantId = persistGrant(com.globalready.shared.security.Sha256Hasher.sha256Hex(rawBearer));
+        // The session must be unexpired for discovery's assertAccessible
+        // guard, so its lifetime starts now (the real injected UTC clock);
+        // the test's fixed CLOCK only governs the persisted grant row.
+        var now = java.time.Instant.now();
+        var nowClock = java.time.Clock.fixed(now, java.time.ZoneOffset.UTC);
+        var session = InterviewSession.create(nowClock);
+        session.editContext(nowClock, "Delete Target Role", "Short synthetic profile.", null);
+        var sessionId = tx().execute(status -> sessionRepository
+                .saveAndFlush(InterviewSessionEntity.fromDomain(grantId, session))
+                .getId());
+
+        // Bind the creation-idempotency metadata on the grant as the create
+        // use case would (V2 columns live on the grant row).
+        tx().executeWithoutResult(status -> grantRepository.findById(grantId)
+                .orElseThrow()
+                .bindSessionCreation("a".repeat(64), "b".repeat(64)));
+        assertEquals(1, sessionRepository.count());
+        assertEquals(1, grantRepository.count());
+
+        deleteInterviewSession.deleteOwnedSession(rawBearer, sessionId);
+
+        assertEquals(0L, sessionRepository.count(), "session row must be gone");
+        assertEquals(0L, grantRepository.count(), "bound grant row must be gone");
+        assertTrue(sessionRepository.findById(sessionId).isEmpty());
+        assertTrue(grantRepository.findById(grantId).isEmpty());
     }
 }
