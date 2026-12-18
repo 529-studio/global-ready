@@ -24,9 +24,9 @@ export default function SetupFlow() {
   const flow = useMemo(() => createSetupFlow(createBrowserSetupFlowDeps()), []);
 
   useEffect(() => {
-    const unsubscribe = flow.subscribe(setState);
-    unsubscribe();
-    return () => {};
+    // Keep the React state mirror in sync with the machine for the lifetime
+    // of the component; the machine is the single source of truth.
+    return flow.subscribe(setState);
   }, [flow]);
 
   const actions: SetupFlowActions = useMemo(
