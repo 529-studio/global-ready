@@ -617,11 +617,12 @@ class EditAndPrepareInterviewSessionIntegrationTests {
         var rawToken = givenUnboundGrant("raw-token-prepare-blank");
         long sessionId = givenOwnedSession(rawToken);
 
-        // A row whose stored context is blank (out-of-band write; the create
-        // and PATCH endpoints themselves reject blank context) must fail
-        // closed at prepare: no READY state, no freeze stamp.
+        // A row reset out-of-band to the canonical empty-draft shape (the
+        // create and PATCH endpoints themselves reject blank context) must
+        // fail closed at prepare: no READY state, no freeze stamp.
         jdbcClient.sql("""
-                        update interview_session set target_role = '', profile_text = ''
+                        update interview_session
+                        set target_role = '', profile_text = '', job_description_text = null
                         where id = ?
                         """)
                 .param(sessionId)

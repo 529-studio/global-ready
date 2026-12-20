@@ -12,6 +12,7 @@ import com.globalready.access.infrastructure.AnonymousAccessGrantRepository;
 import com.globalready.interview.domain.InterviewMode;
 import com.globalready.interview.domain.InterviewSession;
 import com.globalready.interview.domain.InterviewSessionState;
+import com.globalready.interview.domain.InvalidSessionTransitionException;
 import com.globalready.interview.domain.Language;
 import java.time.Clock;
 import java.time.Instant;
@@ -315,6 +316,29 @@ class InterviewPersistenceIntegrationTests {
         assertNull(rehydrated.endedAt());
         assertEquals(CREATED_AT, rehydrated.createdAt());
         assertEquals(CREATED_AT.plusSeconds(24 * 60 * 60), rehydrated.expiresAt());
+    }
+
+    @Test
+    void corruptedDraftContextIsRejectedWhenEntityIsReloaded() {
+        var grantId = persistGrant(nextTokenHash());
+        var sessionId = tx().execute(status -> sessionRepository
+                .saveAndFlush(InterviewSessionEntity.fromDomain(
+                        grantId, InterviewSession.create(CLOCK)))
+                .getId());
+
+        // Out-of-band corruption: partial context that is neither the
+        // canonical empty draft shape nor a fully valid context.
+        jdbcClient.sql("""
+                        update interview_session
+                        set target_role = '', profile_text = '', job_description_text = 'orphaned JD'
+                        where id = ?
+                        """)
+                .param(sessionId)
+                .update();
+
+        var entity = tx().execute(status -> sessionRepository.findById(sessionId).orElseThrow());
+        var exception = assertThrows(InvalidSessionTransitionException.class, entity::toDomain);
+        assertEquals("targetRole must not be blank", exception.getMessage());
     }
 
     @Test
