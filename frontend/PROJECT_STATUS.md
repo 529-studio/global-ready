@@ -1,12 +1,14 @@
 # Frontend Project Status
 
-Status: M1 shell complete; Issue #9 browser access-token boundary added as unused infrastructure; Issue #10 M2 anonymous setup flow (state machine, browser adapter, accessible view, page integration) implemented with dependency-free state tests
+Status: M1 shell superseded by the M2 anonymous draft interview-session slice; Issue #9 browser access-token boundary and Issue #10 M2 anonymous setup flow (state machine, browser adapter, accessible view, page integration) implemented with dependency-free Node tests and live compose E2E evidence; canonical v0.4 aligns M2 with the implemented slice and defers shadowing
 Last updated: 2026-12-19
 
 ## Current capability
 
 - Node 24.19.0, Next.js 16.3.2 App Router, React 19.2.8 and strict TypeScript.
-- Static M1 checkpoint page with truthful local/zero-cost messaging.
+- M2 anonymous setup page at `/` replacing the M1 checkpoint, with same-origin
+  `/api/v1/*` rewrite proxy in `next.config.ts` and truthful local/zero-cost
+  messaging.
 - Deterministic lint, type generation/typecheck and production build.
 - Anonymous access-token boundary (Issue #9): `src/lib/access-token-store.ts`
   retains the raw bearer token in sessionStorage only under one constant key;
@@ -15,20 +17,23 @@ Last updated: 2026-12-19
   operation across retries (fresh key on explicit reset), clears the token
   after successful session DELETE (204) and unrecoverable 401
   GRANT_INVALID/GRANT_EXPIRED responses, and persists no CV/JD/session/error
-  content. No page or component consumes these modules yet; no M2 route,
-  player, learner state, or media path exists.
-- No anonymous access storage, setup form, interview state, speech controls,
-  turns or report UI yet.
+  content. Issue #10 wires these modules into the setup flow.
+- M2 anonymous setup flow (Issue #10): pure state machine in
+  `src/lib/setup-flow.ts`, browser adapter in `src/lib/setup-flow-browser.ts`,
+  accessible presentational view in `src/components/setup-flow-view.tsx`, and
+  client host in `src/components/setup-flow.tsx`; candidate content stays in
+  component/request memory only.
+- No speech controls, turns, reports, shadowing `/practice` route, player, or
+  media path exist.
+
 ## Current delivery boundary
 
-The frontend M1 shell is complete. Canonical v0.3 defines the next product
-boundary as a `/practice` shadowing pilot backed by Spring metadata and
-browser-direct media. No M2 route, player, learner state, or media path exists
-yet. M2 implementation may start only after the canonical PR is manually
-merged and ticket-manager Phase A receives the exact `APPROVE BOARD WRITE`
-approval to create implementation-ready M2 Issues. Until then no M2 backlog is
-approved, and frontend-only Issues #9 and #10 remain stale rather than active
-work.
+M2 is the implemented anonymous draft interview-session slice (Issues #2–#10,
+canonical v0.4). The frontend implements the anonymous setup/DRAFT/READY flow
+with owned deletion and the browser token boundary. The shadowing pilot and
+future adaptive interview execution (voice, turns, providers, reports) are
+deferred and require separately approved canonical deltas and backlogs before
+any frontend work starts.
 
 ## Verification
 
@@ -53,6 +58,7 @@ values.
 
 | Date | Change | Verification | Reference |
 |---|---|---|---|
+| 2026-12-19 | Canonical v0.4 delta (Issue #11 P1 resolution): redefined M2 as the implemented anonymous draft interview-session slice (Issues #2–#10; ADR-0006), deferred the shadowing pilot to a conditional later milestone (ADR-0005 remains Accepted for that deferred boundary), folded recorded API deviations D-1..D-6 into canonical contract text, renamed the review gate to the M2 closure gate, and added RTM rows mapping implemented M2 frontend/browser requirements to named Node tests and live compose Chromium E2E evidence. Updated root/backend/frontend `AGENTS.md`, both repository skills and trigger fixture, README, and obsolete status-ledger headers. Frontend runtime/source, components, and tests are unchanged (still 39/0 Node tests; M2 setup/READY view and sessionStorage token boundary). | RED (executable validation): updated docs-check v0.4 markers failed until the canonical docs, instructions, marker list, and ledgers matched; GREEN: `node scripts/docs-check.mjs` → `docs: ok (35 Markdown files, 2 skills)`, `./scripts/verify.sh docs` exit 0, `./scripts/verify.sh fast` exit 0, `git diff --check` clean. | Issue #11 / canonical v0.4 / D-042, D-043 / ADR-0006 |
 | 2026-12-19 | Fixed two live-browser E2E defects found by the mandatory compose+Playwright pass (Issue #10): (1) the frontend called same-origin relative `/api/v1/...` paths but `next.config.ts` had no rewrite proxy (the #9 modules documented one that never existed), so every browser API call hit the Next server and 404'd — added an explicit `rewrites()` proxy `/api/v1/:path*` → `API_PROXY_ORIGIN` (default `http://backend:8080` for compose) keeping the token same-origin by construction; (2) the client host component subscribed to the state machine and immediately unsubscribed, so server-side creations succeeded (rows appeared in PostgreSQL) while the UI never advanced past anonymous — the subscription is now returned as the effect cleanup so React state mirrors the machine for the component's lifetime. Live E2E after the fixes (compose stack, Playwright Chromium): anonymous form → fill + submit → DRAFT view with fixed configuration (Project deep-dive, English/VI, 6 turns, 24 hours, UTC expiry timestamp), consent wording and no microphone request; PATCH edit persisted (DB `version=1`, role updated); prepare → READY badge, disabled inputs, locked wording, prepare control absent, delete present; delete → anonymous form with neutral notice, sessionStorage key count 0, DB session row and its grant gone; keyboard Tab moves through labelled controls; backend logs contain no token/candidate text. Screenshots: `docs/evidence/draft-view.png`, `docs/evidence/ready-view.png`, `docs/evidence/after-delete.png`. | `cd frontend && npm test` 39/0; `npm run check` exit 0; `./scripts/verify.sh fast` exit 0; live compose E2E steps above with DB row readbacks (`select id, state, version, target_role from interview_session` showing `5 | DRAFT | 1 | Staff Platform Engineer` before prepare, absent after delete). | Issue #10 |
 | 2026-12-19 | Implemented the M2 anonymous setup flow (Issue #10) on top of the Issue #9 boundary: `src/lib/setup-flow.ts` is a pure dependency-free state machine (phases anonymous/submitting/draft/ready) that validates client-side (blank, length 200/20000/20000, control characters), issues grant → create via injected deps, tracks the optimistic version (create response carries no version → confirmed version starts at 0; PATCH/prepare responses advance it), pauses editing after a 409 SESSION_VERSION_CONFLICT (GET resync restores truthful state but never invents an expectedVersion), auto-resyncs on 409 SESSION_INVALID_STATE, clears access metadata and returns to anonymous on 401 GRANT_INVALID/GRANT_EXPIRED, 404 SESSION_NOT_FOUND, 409 GRANT_ALREADY_BOUND/IDEMPOTENCY_KEY_REUSED and after DELETE 204, retains the same creation operation (no key reset) across network failures with an explicit retry, and maps all errors to a fixed machine-safe message catalogue that never echoes server detail. `src/lib/setup-flow-browser.ts` wires the machine to fetch + the #9 store/client (grant POST anonymous; same-origin relative paths so the token never crosses origins). `src/components/setup-flow-view.tsx` is a presentational accessible view (labelled inputs, role="alert" errors, aria-busy submitting state, fixed-configuration summary with mode/turns/languages/24h expiry formatted UTC, consent wording that M2 never requests microphone access, no Start-interview control) and `src/components/setup-flow.tsx` is the client host; `src/app/page.tsx` now renders the setup flow, replacing the M1 checkpoint. Candidate content stays in component/request memory only. | RED: 12 of the 39 `node --test` state tests failed against the missing components/behaviors (ENOENT on setup-flow-view.tsx, DRAFT-not-READY after prepare, paused-editing prepare block, missing READY badge). GREEN: `cd frontend && npm test` → 39 tests / 0 fail (machine paths: submit/edit/prepare/delete/resync/error mapping/network retry/privacy under trapped storage; browser adapter: anonymous grant POST, token only under the #9 key, no candidate content ever stored, static source scan proving no console/localStorage/cookies/IndexedDB/media APIs/token-in-URL; display: labelled anonymous view, draft fixed summary, READY disabled inputs with locked wording, alert errors with recovery actions, submitting retry affordance, UTC-safe expiry formatter). `npm run check` (lint + typegen + tsc + next build) exit 0; `./scripts/verify.sh fast` exit 0; `git diff --check` clean. Live-browser compose E2E recorded in the delivery session (Playwright flow, storage/network/microphone inspection). | Issue #10 |
 | 2026-12-18 | Established the browser session-token boundary as unused infrastructure: sessionStorage-only token store under one constant key, dependency-free api-client supplying Authorization-only bearer headers and operation-scoped session-creation Idempotency-Key reuse (fresh key on explicit reset), clearing after successful session DELETE (204) and unrecoverable 401 GRANT_INVALID/GRANT_EXPIRED, and no CV/JD/session-response/error-body persistence; M1 static page unchanged and no UI consumes the modules yet. Capability/limitation: token boundary proven at module level; setup-form wiring deliberately deferred to Issue #10. | RED→GREEN: `cd frontend && node --test tests/*.test.mjs` failed 7/7 on missing modules, then passed 7/7 (store/read/clear roundtrip; Authorization-header-only placement with URL/body exclusion; zero localStorage calls; same-operation Idempotency-Key reuse after simulated network failure; new-operation key separation; clear-after-DELETE and clear-on-401 with only-token-key write evidence; static source scan for console/localStorage/cookie/IndexedDB/token-in-URL). Same 7/7 inside pinned `node:24.19.0-alpine3.24` container. `npm run check` exit 0; `./scripts/verify.sh fast` → `verify: fast ok`. No live-browser E2E run — that gate lands with Issue #10's Playwright flow. | Issue #9 / feat/9-frontend-token-boundary |

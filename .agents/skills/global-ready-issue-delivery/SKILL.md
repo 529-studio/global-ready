@@ -34,9 +34,13 @@ Before editing:
    explicit authorization.
 5. Compare issue claims with implementation evidence. Report contradictions
    instead of silently choosing a side.
-6. Confirm the approved canonical boundary or ADR. For an M2 shadowing Issue,
-   stop if the proposed change adds learner persistence, backend/database media
-   bytes, or a rights/privacy/public-contract decision without owner approval.
+6. Confirm the approved canonical boundary or ADR. For M2 interview-slice
+   Issues, stop if the proposed change adds turns, providers, reports, voice,
+   media, or a new aggregate/state/transaction/idempotency/expiry/migration
+   boundary without owner approval. For deferred shadowing Issues (only after
+   a separately approved delta), stop if the proposed change adds learner
+   persistence, backend/database media bytes, or a rights/privacy/public-contract
+   decision without owner approval.
 7. Establish RED -> GREEN -> REFACTOR evidence before production behavior.
    Documentation/configuration-only work uses the smallest executable validator
    that can fail for the intended missing contract.

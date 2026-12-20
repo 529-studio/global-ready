@@ -1,7 +1,7 @@
 # Changelog and Implementation Readiness
 
-Status: Canonical v0.3
-Date: 2026-08-28
+Status: Canonical v0.4
+Date: 2026-12-19
 
 ## 1. v0.1 -> v0.2 changes
 
@@ -68,11 +68,12 @@ Date: 2026-08-28
 - Changed the active product loop to guided imitation, optional repetition,
   independent transfer, and reflection for workplace/interview English.
 - Defined M0.3 as one canonical/workflow-only delta with no product source.
-- Defined M2 as the pilot MVP: one Spring metadata/content-contract endpoint
-  plus browser-direct deterministic media, transient transfer, and reflection.
+- Defined M2 as the shadowing pilot MVP: one Spring metadata/content-contract
+  endpoint plus browser-direct deterministic media, transient transfer, and
+  reflection.
 - Defined M3 as the first portfolio/CV MVP, with persistence, transactions,
   idempotency, PostgreSQL/Testcontainers, security/privacy, and recovery only
-  where the M2 go/no-go establishes product value.
+  where the owner decision justifies that persisted capability.
 - Moved scenario packs, post-shadow STT, adaptive interview, reports,
   retention/deletion, deployment, and portfolio hardening to conditional later
   milestones.
@@ -92,17 +93,15 @@ Date: 2026-08-28
 | D-040 | M2 is the pilot MVP and M3 is the portfolio/CV MVP. |
 | D-041 | M2 frontend evidence uses Vitest, React Testing Library, and one focused Playwright Chromium flow. |
 
-ADR-0005 records the Spring metadata, browser-direct media, manifest/WebVTT,
+ADR-0005 records the shadowing content, browser-direct media, manifest/WebVTT,
 playback-generation, transient privacy, UI-only concealment, and no-migration
-recovery boundary. Retained D-009 through D-030 apply to future persisted or
-adaptive interview work unless a global privacy, no-score, or fake-provider
-rule explicitly applies earlier.
+boundary. In v0.4 that boundary governs the deferred shadowing pilot.
 
 ### External audit disposition
 
 | Finding | v0.3 closure |
 |---|---|
-| GR-A01 | Kept Spring metadata in M2 and made product-justified persistence/transaction evidence the M3 portfolio gate. |
+| GR-A01 | Kept Spring metadata in the planned pilot and made product-justified persistence/transaction evidence the portfolio gate. |
 | GR-A02 | Replaced fixed controlled repetition with optional repetition. |
 | GR-A03 | Replaced percentage/tolerance coverage with generation-based reset/start/no-forward-seek/native-ended semantics; speaking remains self-attested. |
 | GR-A04 | Scoped privacy to intentional application behaviour and documented the browser/OS boundary. |
@@ -116,73 +115,95 @@ rule explicitly applies earlier.
 | GR-A12 | Left exact symbols, reducer internals, codec, media budget, provider, and rendering optimisation to later approved Issues. |
 | GR-A13 | Removed stale Issues #2–#11 from active M2 selection pending a separately approved backlog migration. |
 
-## 3. Explicit sign-offs incorporated
+## 3. v0.3 -> v0.4 changes
 
-The v0.2 session/report state split, context freeze, anonymous-token, no-raw-
-audio, six-turn, report-schema, no-score, fake-provider, and zero-cost rules
-remain available for their applicable future milestones. The owner also
-approved D-032 through D-041, ADR-0005, the media-rights gate, HUMAN-FIRST
+Owner-approved canonical delta closing the Issue #11 canonical-alignment
+findings after the implemented M2 slice on `dev`:
+
+- Redefined **M2** as the implemented **anonymous draft interview-session
+  slice** (Issues #2–#10): hash-only anonymous access grants, aggregate
+  `InterviewSession`/`CandidateContext`, Flyway V1/V2 persistence, idempotent
+  creation and grant binding, ownership and inclusive logical expiry,
+  conflict-safe edit/prepare freeze, owned atomic deletion, browser token
+  boundary, and accessible setup/READY UI (D-042).
+- Moved the **shadowing pilot** (FR-100–FR-109, BR-100–BR-103, NFR-050–NFR-054,
+  AS-09–AS-14) to a **deferred** conditional later milestone requiring a
+  separately approved delta; ADR-0005 remains Accepted and governs that
+  deferred boundary.
+- Added **ADR-0006** for the M2 anonymous draft interview-session slice and
+  indexed it in architecture §10.
+- Folded recorded API deviations **D-1..D-6** into canonical contract text and
+  D-043 (JSON-number ids, write responses returning `version`, uniform 404,
+  deleted-token DELETE replay as 401 `GRANT_INVALID`, unique `grant_id` binding
+  with V2 idempotency columns).
+- Renamed the ambiguous review gate to **M2 closure gate** (retaining
+  Checkpoint B as the historical M0.3 closure).
+- Added RTM rows mapping every implemented M2 interview requirement to named
+  backend/frontend tests and live-browser evidence; marked deferred shadowing
+  and future execution rows explicitly.
+- Updated repository instructions (root/backend/frontend `AGENTS.md`), skills,
+  docs-check markers, and historical annotations; corrected stale status-ledger
+  headers in both `backend/PROJECT_STATUS.md` and `frontend/PROJECT_STATUS.md`.
+- Updated M3 framing: v0.3's "first Spring persistence/portfolio cut" goal was
+  delivered by M2; M3 is now the next milestone and is not yet opened.
+
+## 4. Explicit sign-offs incorporated
+
+The v0.2 session/report state split, context freeze, anonymous-token,
+no-raw-audio, six-turn, report-schema, no-score, fake-provider, and zero-cost
+rules apply to M2 where implemented (session states, context freeze,
+anonymous hash-only token, fixed 24h expiry, no raw audio, fake/no-provider
+CI) and otherwise remain future-scoped. The owner also approved D-032 through
+D-043, ADR-0005 (deferred boundary), ADR-0006 (implemented M2 slice), the
+media-rights gate for any real human media, HUMAN-FIRST
 architecture/privacy/security decisions, RED/GREEN/REFACTOR evidence, human
 review, and manual merge with no auto-merge.
 
-## 4. Remaining decisions and blockers
+## 5. Remaining decisions and blockers
 
-No unresolved product or architecture decision blocks M0.3 canonical closure
-or deterministic M2 backlog planning. Real human media remains blocked until
-its rights/provenance gate passes. A public storage provider, post-shadow STT,
-the exact M3 persisted product boundary, and conditional adaptive/report/
-retention work require later owner decisions and do not block the local M2
-fixture path.
+No unresolved product or architecture decision blocks **M2 closure**. M2
+implementation and live E2E evidence are complete; the Issue #11 canonical
+alignment is resolved by this v0.4 delta. Real human media remains blocked
+until its rights/provenance gate passes and the deferred shadowing pilot is
+approved. Opening M3, adaptive interview execution, voice/STT, providers,
+reports, retention scheduling, a public storage provider, or the deferred
+shadowing pilot requires separate owner decisions, canonical deltas, and
+approved backlogs.
 
-M2 product coding is not authorised by specification readiness alone. It waits
-for this coordinated canonical PR to be manually merged and for a separately
-approved backlog write that creates implementation-ready M2 Issues.
-
-## 5. v0.3 readiness checklist
+## 6. v0.4 readiness checklist
 
 - [x] Product Brief, decisions, SRS, architecture, API/data, open questions,
-  milestone rules/plan, RTM, changelog, and M1 handoff agree on M0.3 -> M2 ->
-  M3 -> conditional later ordering.
-- [x] D-032 through D-041 and ADR-0005 define the owner-approved boundary.
-- [x] FR-100–FR-109, BR-100–BR-103, NFR-050–NFR-054, and AS-09–AS-14 map to
-  milestones, planned evidence, and reviewers.
-- [x] M2 Spring responses contain metadata only and the browser requests media
-  and captions directly.
-- [x] Playback completion is system-observed while speaking is self-attested.
-- [x] Learner privacy and transcript/source concealment are scoped to
-  application-controlled and UI/accessibility-tree guarantees.
-- [x] The real-human-media gate requires rights, notice, non-personal record,
-  and matching multi-artifact hashes.
-- [x] M1 facts and future interview contracts are preserved without reporting
-  them as current M2 implementation.
-- [x] No paid provider, cloud credential, public hosting, or real-media network
-  dependency is required for clean clone or normal CI.
+  milestone rules/plan, RTM, changelog, and M1 handoff agree on M1 ->
+  M0.3 (historical) -> M2 implemented -> M3 not opened -> deferred shadowing.
+- [x] D-042/D-043 and ADR-0006 define the M2 slice and recorded API contract.
+- [x] M2 implemented requirement rows map to named tests and live evidence;
+  deferred shadowing rows are explicitly not M2.
+- [x] Hash-only anonymous tokens, uniform 404/401 behaviour, inclusive expiry,
+  optimistic versioning, idempotent creation, and owned safe deletion are
+  documented in canonical contract text.
+- [x] Shadowing pilot media/content/rights boundaries remain documented only
+  as deferred authority; no `/practice` or media path is claimed.
+- [x] No paid provider, cloud credential, public hosting, or real-media
+  network dependency is required for clean clone or normal CI.
 - [x] HUMAN-FIRST architecture review, executable RED/GREEN evidence, status
   ledgers, human review, and manual merge are explicit.
-- [x] Product source, dependencies, migrations, media assets, CI/hooks, cloud
-  settings, and GitHub backlog state remain unchanged by M0.3.
+- [x] Stale ledger headers and ambiguous checkpoint labels are corrected.
 
-## 6. Gate result
+## 7. Gate result
 
-**CANONICAL v0.3 READY; M2 BACKLOG NOT YET APPROVED**
+**CANONICAL v0.4 READY; M2 IMPLEMENTED SLICE**
 
-The specification is ready for owner review and manual merge. Product coding
-still waits for the canonical PR merge and a separately approved backlog write.
-This readiness result does not implement the M2 endpoint, `/practice` route,
-media fixture, learner state, or any persisted M3 capability.
+The canonical specification now matches the implemented M2 checkout and the
+Issue #11 review evidence. M2 closure does not implement or authorise M3,
+adaptive interview execution, voice/STT, providers, reports, retention
+scheduling, or the deferred shadowing pilot.
 
-## 7. Implementation evidence boundary
+## 8. Implementation evidence boundary
 
-M1 remains the current runtime. Its 2026-08-24 generation limitations are
-preserved in `docs/11_M1_IMPLEMENTATION_HANDOFF.md`. Later repository evidence
-at audit baseline `29732f9d3198e3f1a66149051dee0cb552f3f63d` records green
-backend, frontend, documentation/contracts, and isolated clean-clone smoke CI.
-No shadowing product behaviour is claimed by that evidence.
-
-## 8. M0.3 delivery evidence
-
-The local Issue #17 branch has completed documentation/workflow checks only.
-It adds no product endpoint, `/practice` route, media asset, cloud setting,
-board write, deployment, or auto-merge configuration. The final owner review
-must read back the manual merge and, separately, the later ticket-manager Phase
-A proposal before any M2 implementation Issue becomes Ready.
+The M2 runtime is present on `dev` at the Issue #2–#10 merges (backend 122
+tests / 0 failures across 14 suites; frontend 39/0 Node tests; live compose
+Playwright E2E evidence in `docs/evidence/{draft-view,ready-view,after-delete}.png`;
+all verify modes exit 0). `docs/11_M1_IMPLEMENTATION_HANDOFF.md` preserves the
+2026-08-24 M1 generation limitations as dated history. M1 remains the
+historical scaffold boundary; M2 evidence is recorded in the status ledgers
+and `docs/reports/issue11_checkpoint_b_review.md`.

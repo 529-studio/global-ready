@@ -1,7 +1,7 @@
 # Milestone Execution Rules
 
-Status: Canonical v0.3
-Last updated: 2026-08-27
+Status: Canonical v0.4
+Last updated: 2026-12-19
 
 ## 1. Core rules
 
@@ -95,23 +95,35 @@ If answers are missing, defer it.
 ## 6. Review checkpoints
 
 - **Checkpoint A — M1 scaffold:** reproducible foundation and no product domain.
-- **Checkpoint B — M0.3 canonical closure:** documentation/workflow-only delta,
-  owner review, and manual merge; no product source.
-- **Checkpoint C — M2 shadowing pilot:** one browser-direct-media exercise,
-  transient transfer/reflection, deterministic fixture, and owner go/no-go.
-- **Checkpoint D — M3 portfolio/CV:** product-justified Spring persistence,
-  transactions, idempotency, PostgreSQL/Testcontainers, security/privacy, and
-  recovery evidence.
+- **Checkpoint B — M0.3 canonical closure (historical):** completed
+  documentation/workflow-only delta with owner review and manual merge; no
+  product source.
+- **M2 closure gate — anonymous draft interview-session slice:** completed for
+  Issues #2–#10 and closed via Issue #11. Verifies hash-only access grants,
+  Flyway V1/V2 schema and constraints, ownership and uniform non-enumerating
+  404, inclusive logical expiry, idempotent creation/replay/conflict,
+  conflict-safe edit/prepare freeze, owned atomic deletion, browser token
+  boundary, live compose Chromium E2E, and clean-clone smoke. This gate replaces
+  the former ambiguous “Checkpoint B” label and requires no open P0/P1 finding.
+- **Checkpoint D — M3 portfolio/CV (future):** M3 is not opened. M2 already
+  delivered Spring persistence, transactions, idempotency, PostgreSQL/
+  Testcontainers, and recovery evidence, so any M3 scope needs its own
+  separately approved canonical delta before a backlog or code starts.
+- **Deferred shadowing pilot checkpoint:** one browser-direct-media exercise,
+  transient transfer/reflection, deterministic fixture, media-rights gate, and
+  owner go/no-go only after a separately approved canonical delta.
 - **Conditional later checkpoints:** scenario packs, post-shadow STT, adaptive
-  interview, reports, retention/deletion, and portfolio hardening only after a
-  separately approved product/design delta.
+  interview execution, reports, retention/deletion, and portfolio hardening
+  only after separately approved product/design deltas.
 
-Review each checkpoint before starting the next one. No M2 product Issue starts
-until the canonical PR is manually merged and its backlog is separately approved.
+Review each checkpoint before starting the next one. No M3 or deferred-milestone
+product Issue starts for M2/M3 work until its separately approved canonical
+delta or backlog is in place. M2 is closed; the deferred shadowing pilot and
+M3 remain unapproved.
 
 ## 7. CV rule
 
-Global-Ready may support portfolio/CV claims after M3 only with claims directly
-demonstrated by code, tests, and the owner’s explanation. Do not claim users,
-scale, accuracy, pronunciation quality, learning efficacy, or cost savings
-without evidence.
+Global-Ready may support portfolio/CV claims based on verified M2 evidence
+(persistence, transactions, idempotency, ownership, expiry, security) and later
+demonstrated milestones. Do not claim users, scale, accuracy, pronunciation
+quality, learning efficacy, or cost savings without evidence.

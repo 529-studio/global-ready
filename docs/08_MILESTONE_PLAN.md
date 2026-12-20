@@ -1,10 +1,12 @@
 # Milestone Plan
 
-Status: Canonical v0.3
-Last updated: 2026-08-27
+Status: Canonical v0.4
+Last updated: 2026-12-19
 
 No calendar estimate is attached. Complete and review each checkpoint before
-opening the next one. Pilot MVP = M2. Portfolio/CV MVP = M3.
+opening the next one. Implemented order: M1 scaffold -> M0.3 canonical closure
+-> M2 anonymous draft interview-session slice. M3 is the next product
+milestone and is not yet opened. The shadowing pilot is deferred.
 
 ## M1 — Reproducible monorepo scaffold
 
@@ -18,70 +20,86 @@ behaviour.
 
 ## M0.3 — Shadowing canonical closure
 
-**Objective:** merge one owner-reviewed documentation/workflow delta that makes
-the shadowing-first product boundary canonical.
+**Status:** completed historical canonical closure (v0.3).
 
-**Scope:** product brief, SRS, architecture, API/data contract, decisions,
-ADR-0005, milestones, RTM, readiness, handoff, status ledgers, and executable
-documentation checks. M0.3 contains no product source, dependency, media,
-cloud, CI, hook, or board mutation.
+**Objective (historical):** merge one owner-reviewed documentation/workflow
+delta that made the shadowing-first product boundary canonical at v0.3.
 
-**Definition of done:** the canonical documentation/workflow PR is manually
-merged, and post-merge readback confirms the canonical documents, status
-ledgers, and CI result agree.
+**Scope (historical):** product brief, SRS, architecture, API/data contract,
+decisions, ADR-0005, milestones, RTM, readiness, handoff, status ledgers, and
+executable documentation checks. M0.3 contained no product source, dependency,
+media, cloud, CI, hook, or board mutation.
 
-**Next prerequisite for M2 product coding:** after M0.3 is complete, the ticket
-manager must run Phase A and receive the exact `APPROVE BOARD WRITE` approval
-for a separate implementation-ready M2 backlog. That backlog gate is not part
-of M0.3 completion. Product coding does not start until both gates have
-occurred.
+**Definition of done:** the canonical documentation/workflow PR was manually
+merged, and post-merge readback confirmed the canonical documents, status
+ledgers, and CI result agreed. Its shadowing-first cut line was later superseded
+by the owner-approved M2 interview slice in canonical v0.4 (ADR-0006).
 
-## M2 — Shadowing pilot MVP
+## M2 — Anonymous draft interview-session slice
 
-**Objective:** validate one active workplace/interview-English exercise:
-guided imitation -> optional repetition -> independent transfer -> reflection.
+**Status:** implemented by Issues #2–#10 (all closed) and verified by the
+M2 closure gate (Issue #11,
+`docs/reports/issue11_checkpoint_b_review.md`).
 
-**Scope:** one public read-only Spring exercise metadata/content-contract API;
-one deterministic reference-media and derived-WebVTT fixture loaded directly by
-the browser; explicit start, accessible captions and controls, optional
-repetition, generation-based complete-pass gating, transient self-attested
-transfer text, source concealment in the product UI and accessibility tree, and
-reflection. The backend and database never carry media bytes and M2 adds no
-learner persistence, account, report, or speech verification.
+**Objective:** deliver one full-stack, persistence-backed anonymous draft
+interview-session slice with deterministic zero-cost verification.
 
-**Evidence:** deterministic backend/content validation; Vitest and React Testing
-Library state/UI coverage; one focused Playwright Chromium flow; direct-media
-transport evidence; rights/notice validation; and owner M2 go/no-go evidence
-for activation difficulty, confidence before/after practice, four-part transfer
-shape, confusing controls/timing/instructions, and whether the flow feels
-active rather than passive.
+**Scope:** high-entropy hash-only access grants with 15-minute unbound expiry;
+pure-Java `InterviewSession` aggregate with owned `CandidateContext`;
+Flyway V1/V2 migrations for `anonymous_access_grant` and `interview_session`
+only; idempotent creation and grant binding; ownership and inclusive logical
+expiry; conflict-safe context edit and freeze-once prepare; owned atomic
+delete; browser token boundary (`sessionStorage` + Authorization header);
+accessible setup/READY UI; and OpenAPI/ProblemDetail evidence.
 
-**Non-goals:** STT, accounts, progress, reports, scenario packs, storage-provider
-selection, deployment, real human media without the media-rights gate, adaptive
-interview, persistence, transactions, and idempotency.
+**Evidence:** JUnit/MockMvc domain and API tests, PostgreSQL/Testcontainers
+migrations and concurrency/rollback tests, dependency-free Node frontend
+state/token/privacy tests, live compose Chromium E2E with database readbacks
+and screenshots, clean-clone smoke, and dated status-ledger rows.
 
-## M3 — Spring portfolio/CV MVP
+**Non-goals:** shadowing media/manifest/captions/playback, turns,
+`ACTIVE`/`ENDED`/`ABANDONED` execution, browser voice/STT/TTS, AI providers,
+reports, background purge/retention scheduling, accounts/history, scenario
+packs, cloud storage, provider selection, deployment, and numeric scoring.
 
-**Objective:** add product-justified Spring persistence and reliability evidence
-after the M2 pilot and its owner decision.
+## M3 — Next product milestone (not yet opened)
 
-**Scope:** only where the approved product outcome needs them, introduce Spring
-persistence, transactions, idempotency, PostgreSQL/Testcontainers,
-security/privacy controls, and recovery evidence. Do not add JPA merely to
-demonstrate JPA. M3 is the first cut line for meaningful portfolio/CV claims.
+**Status:** not opened; no backlog or implementation authorised.
+
+M2 already delivered the Spring persistence, transactions, idempotency,
+PostgreSQL/Testcontainers, and recovery evidence that v0.3 previously assigned
+to M3. Any M3 scope (for example adaptive interview execution with turns,
+browser voice, providers, reports, and retention cleanup) requires a separately
+approved canonical delta and backlog before work starts. M3 must first define
+its own observable demo, requirements, risks, and evidence plan.
+
+## Deferred shadowing pilot
+
+**Status:** deferred conditional later milestone; requires a separately
+approved canonical delta.
+
+If approved, this pilot would validate one active workplace/interview-English
+exercise: guided imitation -> optional repetition -> independent transfer ->
+reflection. Planned scope: one public read-only Spring metadata/content API,
+browser-direct deterministic media and derived WebVTT, explicit start,
+accessible captions, optional repetition, generation-based complete-pass
+gating, transient self-attested transfer text, UI-only concealment, rights
+validation, and reflection. The backend and database never carry media bytes.
+FR-100–FR-109, BR-100–BR-103, NFR-050–NFR-054, and AS-09–AS-14 remain deferred
+planning authority and are not M2 evidence.
 
 ## Conditional later milestones
 
-Scenario packs, post-shadow STT, adaptive interview, reports, retention and
-deletion, public deployment, provider integration, and portfolio hardening are
-conditional later work. Each needs its own approved requirement/design delta,
-backlog Issue, evidence, and human review; retained v0.2 interview work is
-future-scoped and is not M2 evidence.
+Scenario packs, post-shadow STT, adaptive interview execution, reports,
+retention scheduling, public deployment, provider integration, and portfolio
+hardening are conditional later work. Each needs its own approved
+requirement/design delta, backlog Issue, evidence, and human review.
 
 ## Global constraints
 
-The no-score rule, mandatory text fallback, fake-provider CI default,
-app-controlled privacy boundary, direct-media boundary, no learner-audio
-persistence, and zero-cost local clean-clone operation apply throughout. A
-formative M2 pilot does not prove learning speed, retention, pronunciation
-quality, or population-level effectiveness.
+The no-score rule, mandatory text fallback when voice exists, fake-provider CI
+default, app-controlled privacy boundary, browser-direct media boundary for
+any future shadowing work, no learner-audio persistence, and zero-cost local
+clean-clone operation apply throughout. A formative future pilot does not prove
+learning speed, retention, pronunciation quality, or population-level
+effectiveness.

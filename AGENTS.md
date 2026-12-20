@@ -25,7 +25,54 @@ below take precedence where they are stricter.
 - Gemini is opt-in through explicit environment configuration.
 - Real Gemini calls are never part of normal CI.
 
-## M2 shadowing invariants
+## M2 anonymous draft interview invariants
+
+M2 is the implemented anonymous draft interview-session slice (Issues #2–#10,
+ADR-0006). These invariants are active in the current runtime:
+
+- InterviewSession is the aggregate root; CandidateContext is its owned
+  embedded value object and becomes immutable at READY.
+- Session states are DRAFT, READY, ACTIVE, ENDED, ABANDONED, with effective
+  EXPIRED computed when `now >= expiresAt`. There is no session FAILED state.
+  M2 implements the DRAFT/READY lifecycle only.
+- Fixed mode is `PROJECT_DEEP_DIVE`; fixed maxTurns is 6; `expiresAt` is set
+  once at creation to `createdAt + 24h` using the injected `Clock`. Every read
+  and write rejects expiry immediately and inclusively.
+- Anonymous access grants use cryptographically secure random tokens, stored
+  only as SHA-256 hashes server-side, returned once, never logged or put in
+  URLs, and expiring 15 minutes after issuance while unbound. An unbound grant
+  binds to at most one session (`interview_session.grant_id` unique FK plus V2
+  idempotency columns on the grant).
+- Session creation is idempotent: same Idempotency-Key + same canonical
+  request fingerprint returns the existing session; different fingerprint is a
+  conflict; a different key on a bound grant conflicts without exposing data.
+- Foreign, unbound, nonexistent, and logically expired session reads/writes
+  return one uniform non-enumerating 404 `SESSION_NOT_FOUND`; missing,
+  malformed, or unknown bearer headers return uniform 401 `GRANT_INVALID`.
+- Context edits are DRAFT-only with optimistic `expectedVersion`; prepare
+  validates and freezes the context once at the injected clock instant, and
+  replaying prepare in READY returns the existing result without mutation.
+- Owned DELETE removes the session, bound grant, and idempotency metadata
+  atomically; replaying with the deleted token returns uniform 401
+  `GRANT_INVALID` (never enumerating or resurrecting state).
+- Schema is exactly Flyway V1/V2 with two application tables
+  (`anonymous_access_grant`, `interview_session`); no turn, report, media,
+  attempt, or profile table exists.
+- The browser keeps the raw token only in `sessionStorage` under one key,
+  sends it only in Authorization headers, clears it after DELETE or
+  unrecoverable 401, and never persists candidate context or error bodies.
+- M2 has no turn execution, speech/STT, AI provider, report, retention
+  scheduler, media path, or `/practice` route.
+- Evidence combines Spring JUnit/MockMvc contract tests,
+  PostgreSQL/Testcontainers persistence/rollback tests, dependency-free Node
+  frontend tests, and one focused live compose Chromium E2E flow with database
+  readbacks.
+
+## Deferred shadowing invariants
+
+The invariants below govern the **deferred shadowing pilot** only. They are
+not M2 implementation and apply only after a separately approved canonical
+delta opens that milestone (ADR-0005):
 
 - Spring owns the public, read-only exercise metadata/content contract only.
 - The browser fetches reference media and captions directly from the
@@ -40,37 +87,32 @@ below take precedence where they are stricter.
 - Reference playback is system-observed. Speaking completion is self-attested,
   transcript hiding is UI-only concealment, and the product must not claim
   speech verification.
-- M2 has no learner persistence, learner audio capture, STT, AI provider,
-  anonymous session token, report, or backend/database media path.
+- The deferred pilot has no learner persistence, learner audio capture, STT,
+  AI provider, anonymous session token, report, or backend/database media path.
 - Every real human asset must pass the media-rights and provenance gate before
   merge; private releases remain outside Git.
 - Planned evidence combines Spring JUnit/MockMvc contract tests, Vitest state
   tests, React Testing Library component/accessibility checks, and one focused
   Playwright Chromium flow.
 
-## Future adaptive interview invariants
+## Future adaptive interview execution invariants
 
 The invariants below apply only after a separately approved canonical adaptive
-interview milestone opens. They do not describe M2 or the current M1 runtime.
+interview execution milestone opens. They do not describe M2 or the current
+runtime. The aggregate, context freeze, anonymous token, logical expiry, and
+operation-specific creation idempotency rules are already implemented in M2 as
+described above; the remaining execution scope is future:
 
-- InterviewSession is the aggregate root.
-- CandidateContext is an embedded/value object and becomes immutable at READY.
 - A session owns its turns and at most one report.
-- Session states are DRAFT, READY, ACTIVE, ENDED, ABANDONED, and EXPIRED.
-  There is no session FAILED state.
 - Report states are NOT_STARTED, PENDING, COMPLETE, and FAILED.
-- A session has at most six turns. A follow-up consumes one turn.
-  The candidate can end the interview early.
+- A follow-up consumes one turn; the candidate can end the interview early.
+  Session ending rules and the six-turn execution cap are future-scoped.
 - The frontend submits only the candidate's final transcript.
 - The backend persists and commits the answer before invoking the AI provider.
 - Provider calls happen outside database transactions.
 - Provider failure preserves the answer and supports idempotent retry.
-- Session creation, session start, turn submission, retry, and report generation use
+- Session start, turn submission, retry, and report generation use
   operation-specific idempotency keys.
-- expiresAt belongs to InterviewSession. Every read and write rejects an
-  expired session immediately.
-- Anonymous session tokens are high-entropy, session-scoped, expire with the
-  session, are stored only as hashes, and are never logged or put in URLs.
 - Reports contain one to three improvement priorities, no numeric score, and
   no complete sample answer.
 - Raw audio is not persisted. Browser speech recognition may involve browser
