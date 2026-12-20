@@ -128,6 +128,7 @@ public class InterviewSession {
                 throw new InvalidSessionTransitionException(
                         "context must not be frozen in state DRAFT");
             }
+            validateDraftContext(context);
             if (startedAt != null) {
                 throw new InvalidSessionTransitionException(
                         "startedAt must be null before the session is ACTIVE");
@@ -186,7 +187,7 @@ public class InterviewSession {
                                 "startedAt must not be after endedAt");
                     }
                 }
-                default -> throw new IllegalArgumentException("state must not be null");
+                default -> throw unsupportedState(state);
             }
         }
         return new InterviewSession(
@@ -195,12 +196,40 @@ public class InterviewSession {
     }
 
     /**
+     * A DRAFT row may only hold the canonical empty draft or a fully valid
+     * unfrozen context; partial, corrupted, or wrong-language rows are
+     * rejected on load instead of surfacing later at prepare.
+     */
+    private static void validateDraftContext(CandidateContext context) {
+        if (context.isEmptyDraft()) {
+            return;
+        }
+        try {
+            context.validate();
+        } catch (InvalidCandidateContextException invalidContext) {
+            throw new InvalidSessionTransitionException(invalidContext.getMessage());
+        }
+    }
+
+    /**
+     * The supported-state switch is closed over today's enum, so this branch
+     * is unreachable until a new state is added; it exists so a future state
+     * fails loudly with the state name instead of a misleading null message.
+     */
+    static IllegalArgumentException unsupportedState(InterviewSessionState state) {
+        return new IllegalArgumentException("unsupported session state " + state.name());
+    }
+
+    /**
      * Validates the current context, freezes it at the clock's instant, and
      * transitions the session from DRAFT to READY. The clock is read exactly
      * once: the same instant drives the expiry check and the freeze stamp.
+     * An injected clock that reads before {@code createdAt} is rejected so a
+     * READY session can never carry {@code frozenAt < createdAt}.
      */
     public void prepare(Clock clock) {
         var now = clock.instant();
+        requireNotBeforeCreation(now);
         if (!now.isBefore(expiresAt)) {
             throw new ExpiredSessionAccessException("session has expired");
         }
@@ -215,11 +244,13 @@ public class InterviewSession {
      * Replaces the complete context while the session is DRAFT and unfrozen.
      * Expired sessions reject every write. The clock is read exactly once and
      * the new context replaces the old one only after validation succeeds, so
-     * a rejected edit leaves every stored value unchanged.
+     * a rejected edit leaves every stored value unchanged. An injected clock
+     * that reads before {@code createdAt} is rejected.
      */
     public void editContext(
             Clock clock, String targetRole, String profileText, String jobDescriptionText) {
         var now = clock.instant();
+        requireNotBeforeCreation(now);
         if (!now.isBefore(expiresAt)) {
             throw new ExpiredSessionAccessException("session has expired");
         }
@@ -227,6 +258,12 @@ public class InterviewSession {
             throw new InvalidSessionTransitionException("context is editable only in state DRAFT");
         }
         context = context.withText(targetRole, profileText, jobDescriptionText);
+    }
+
+    private void requireNotBeforeCreation(Instant now) {
+        if (now.isBefore(createdAt)) {
+            throw new InvalidSessionTransitionException("now must not be before createdAt");
+        }
     }
 
     /**

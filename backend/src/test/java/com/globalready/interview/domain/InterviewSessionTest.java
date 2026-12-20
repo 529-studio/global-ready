@@ -3,6 +3,7 @@ package com.globalready.interview.domain;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Set;
 
@@ -205,11 +206,58 @@ class InterviewSessionTest {
     void prepare_readsTheClockExactlyOnceSoExpiryAndFreezeShareOneInstant() {
         var session = newDraftSession();
         session.editContext(CREATED_CLOCK, ROLE_TEXT, PROFILE_TEXT, null);
+        // A second read would return expiresAt, so a double-reading
+        // implementation would reject this prepare as expired.
+        var steppingClock = new SteppingClock(EXPIRES_AT.minusSeconds(1), Duration.ofSeconds(1));
 
-        session.prepare(FREEZE_CLOCK);
+        session.prepare(steppingClock);
 
-        assertEquals(FREEZE_AT, session.context().frozenAt());
-        assertFalse(session.isExpired(Clock.fixed(FREEZE_AT, ZoneOffset.UTC)));
+        assertEquals(1, steppingClock.readCount());
+        assertEquals(EXPIRES_AT.minusSeconds(1), session.context().frozenAt());
+    }
+
+    @Test
+    void editContext_readsTheClockExactlyOnceSoASecondReadWouldExpire() {
+        var draft = newDraftSession();
+        // A second read would return expiresAt, so a double-reading
+        // implementation would reject this edit as expired.
+        var steppingClock = new SteppingClock(CREATED_AT, Duration.ofHours(24));
+
+        draft.editContext(steppingClock, ROLE_TEXT, PROFILE_TEXT, null);
+
+        assertEquals(1, steppingClock.readCount());
+        assertEquals(ROLE_TEXT, draft.context().targetRole());
+        assertEquals(PROFILE_TEXT, draft.context().profileText());
+    }
+
+    @Test
+    void prepare_rejectsAClockBeforeCreatedAtWithoutFreezing() {
+        var draft = newDraftSession();
+        draft.editContext(CREATED_CLOCK, ROLE_TEXT, PROFILE_TEXT, null);
+        var skewedClock = Clock.fixed(CREATED_AT.minusSeconds(1), ZoneOffset.UTC);
+
+        var exception = assertThrows(InvalidSessionTransitionException.class,
+                () -> draft.prepare(skewedClock));
+
+        assertEquals("now must not be before createdAt", exception.getMessage());
+        assertEquals(InterviewSessionState.DRAFT, draft.state());
+        assertFalse(draft.context().isFrozen());
+        assertNull(draft.context().frozenAt());
+    }
+
+    @Test
+    void editContext_rejectsAClockBeforeCreatedAtWithoutChangingContext() {
+        var draft = newDraftSession();
+        var skewedClock = Clock.fixed(CREATED_AT.minusSeconds(1), ZoneOffset.UTC);
+
+        var exception = assertThrows(InvalidSessionTransitionException.class,
+                () -> draft.editContext(skewedClock, ROLE_TEXT, PROFILE_TEXT, null));
+
+        assertEquals("now must not be before createdAt", exception.getMessage());
+        assertEquals(InterviewSessionState.DRAFT, draft.state());
+        assertEquals("", draft.context().targetRole());
+        assertEquals("", draft.context().profileText());
+        assertNull(draft.context().jobDescriptionText());
     }
 
     @Test
@@ -318,6 +366,88 @@ class InterviewSessionTest {
     }
 
     @Test
+    void rehydrate_acceptsDraftContextWithValidatedEditedText() {
+        var edited = CandidateContext.create(
+                ROLE_TEXT, PROFILE_TEXT, "Pasted description", Language.EN, Language.VI);
+
+        var draft = rehydrateValid(InterviewSessionState.DRAFT, 0, edited, null, null);
+
+        assertEquals(InterviewSessionState.DRAFT, draft.state());
+        assertEquals(ROLE_TEXT, draft.context().targetRole());
+        assertEquals(PROFILE_TEXT, draft.context().profileText());
+        assertEquals("Pasted description", draft.context().jobDescriptionText());
+        assertFalse(draft.context().isFrozen());
+    }
+
+    @Test
+    void rehydrate_rejectsHalfPopulatedDraftContext() {
+        var missingProfile = new CandidateContext(
+                ROLE_TEXT, "", null, Language.EN, Language.VI, null);
+        var missingRole = new CandidateContext(
+                "", PROFILE_TEXT, null, Language.EN, Language.VI, null);
+
+        var profileException = assertThrows(InvalidSessionTransitionException.class,
+                () -> rehydrateValid(
+                        InterviewSessionState.DRAFT, 0, missingProfile, null, null));
+        assertEquals("profileText must not be blank", profileException.getMessage());
+
+        var roleException = assertThrows(InvalidSessionTransitionException.class,
+                () -> rehydrateValid(
+                        InterviewSessionState.DRAFT, 0, missingRole, null, null));
+        assertEquals("targetRole must not be blank", roleException.getMessage());
+    }
+
+    @Test
+    void rehydrate_rejectsDraftContextWithControlCharacters() {
+        var corruptedProfile = new CandidateContext(
+                ROLE_TEXT, "Profile\u0007text", null, Language.EN, Language.VI, null);
+
+        var exception = assertThrows(InvalidSessionTransitionException.class,
+                () -> rehydrateValid(
+                        InterviewSessionState.DRAFT, 0, corruptedProfile, null, null));
+
+        assertEquals("profileText must not contain control characters", exception.getMessage());
+    }
+
+    @Test
+    void rehydrate_rejectsDraftContextWithWrongLanguageSlots() {
+        var wrongInterviewLanguage = new CandidateContext(
+                ROLE_TEXT, PROFILE_TEXT, null, Language.VI, Language.VI, null);
+        var wrongFeedbackLanguage = new CandidateContext(
+                ROLE_TEXT, PROFILE_TEXT, null, Language.EN, Language.EN, null);
+
+        var interviewException = assertThrows(InvalidSessionTransitionException.class,
+                () -> rehydrateValid(
+                        InterviewSessionState.DRAFT, 0, wrongInterviewLanguage, null, null));
+        assertEquals("interviewLanguage must be EN", interviewException.getMessage());
+
+        var feedbackException = assertThrows(InvalidSessionTransitionException.class,
+                () -> rehydrateValid(
+                        InterviewSessionState.DRAFT, 0, wrongFeedbackLanguage, null, null));
+        assertEquals("feedbackLanguage must be VI", feedbackException.getMessage());
+    }
+
+    @Test
+    void rehydrate_rejectsDraftContextWhoseRawStoredLengthExceedsLimits() {
+        var paddedRole = "  " + "R".repeat(CandidateContext.MAX_TARGET_ROLE_LENGTH);
+        var paddedProfile = "  " + "P".repeat(CandidateContext.MAX_PROFILE_TEXT_LENGTH);
+        var paddedRoleContext = new CandidateContext(
+                paddedRole, PROFILE_TEXT, null, Language.EN, Language.VI, null);
+        var paddedProfileContext = new CandidateContext(
+                ROLE_TEXT, paddedProfile, null, Language.EN, Language.VI, null);
+
+        var roleException = assertThrows(InvalidSessionTransitionException.class,
+                () -> rehydrateValid(
+                        InterviewSessionState.DRAFT, 0, paddedRoleContext, null, null));
+        assertEquals("targetRole exceeds maximum length of 200", roleException.getMessage());
+
+        var profileException = assertThrows(InvalidSessionTransitionException.class,
+                () -> rehydrateValid(
+                        InterviewSessionState.DRAFT, 0, paddedProfileContext, null, null));
+        assertEquals("profileText exceeds maximum length of 20000", profileException.getMessage());
+    }
+
+    @Test
     void rehydrate_rejectsUnfrozenContextFromReadyOnwards() {
         var unfrozen = CandidateContext.create(ROLE_TEXT, PROFILE_TEXT, null, Language.EN, Language.VI);
         var exception = assertThrows(InvalidSessionTransitionException.class,
@@ -394,5 +524,50 @@ class InterviewSessionTest {
                         InterviewSessionState.ENDED, 3, frozenContext(),
                         ENDED_AT.plusSeconds(1), ENDED_AT));
         assertEquals("startedAt must not be after endedAt", startAfterEnd.getMessage());
+    }
+
+    @Test
+    void unsupportedStateMessage_namesTheUnsupportedState() {
+        var exception = InterviewSession.unsupportedState(InterviewSessionState.ACTIVE);
+
+        assertEquals("unsupported session state ACTIVE", exception.getMessage());
+    }
+
+    /**
+     * Clock whose every read advances by a fixed step, so a second read
+     * returns a different instant. A single-read implementation observes only
+     * the first instant; a double-read implementation observes both.
+     */
+    private static final class SteppingClock extends Clock {
+
+        private final Instant firstInstant;
+        private final Duration step;
+        private int readCount;
+
+        private SteppingClock(Instant firstInstant, Duration step) {
+            this.firstInstant = firstInstant;
+            this.step = step;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            var instant = firstInstant.plus(step.multipliedBy(readCount));
+            readCount++;
+            return instant;
+        }
+
+        private int readCount() {
+            return readCount;
+        }
     }
 }

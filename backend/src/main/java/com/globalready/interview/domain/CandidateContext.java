@@ -83,9 +83,11 @@ public final class CandidateContext {
 
     /**
      * Rehydrates a persisted context, enforcing every invariant before the
-     * instance exists. An unfrozen context may still be the empty draft, so it
-     * is only validated once it carries a freeze stamp; frozen context is
-     * fully validated. This is the single path that keeps stored rows honest.
+     * instance exists. An unfrozen context may still be the empty draft, so
+     * this factory only validates it once it carries a freeze stamp; the
+     * owning aggregate then enforces that an unfrozen DRAFT context is either
+     * the canonical empty draft or fully valid. Frozen context is fully
+     * validated here. This is the single path that keeps stored rows honest.
      *
      * @throws InvalidCandidateContextException on invalid frozen values
      */
@@ -146,11 +148,14 @@ public final class CandidateContext {
 
     /**
      * Runs the same fail-closed validation as {@link #create} against the
-     * stored values. Used by prepare and by aggregate rehydration.
+     * stored values, plus a bound on the raw stored values themselves: text
+     * that is only within the FR-013 limit after whitespace stripping is
+     * still rejected, because the persisted row must fit the physical columns.
+     * Used by prepare, by aggregate rehydration, and for frozen contexts.
      */
     void validate() {
-        requireText(targetRole, "targetRole", MAX_TARGET_ROLE_LENGTH);
-        requireText(profileText, "profileText", MAX_PROFILE_TEXT_LENGTH);
+        requireStoredText(targetRole, "targetRole", MAX_TARGET_ROLE_LENGTH);
+        requireStoredText(profileText, "profileText", MAX_PROFILE_TEXT_LENGTH);
         if (jobDescriptionText != null) {
             requireNoControlCharacters(jobDescriptionText, "jobDescriptionText");
             requireLength(jobDescriptionText, "jobDescriptionText", MAX_JOB_DESCRIPTION_TEXT_LENGTH);
@@ -159,6 +164,33 @@ public final class CandidateContext {
         requireFeedbackLanguage(feedbackLanguage);
     }
 
+    /**
+     * True only for the exact canonical {@link #emptyDraft()} shape. Any other
+     * unfrozen context must pass full validation, so a persisted DRAFT row can
+     * never carry partial or corrupted context.
+     */
+    boolean isEmptyDraft() {
+        return "".equals(targetRole)
+                && "".equals(profileText)
+                && jobDescriptionText == null
+                && interviewLanguage == Language.EN
+                && feedbackLanguage == Language.VI
+                && frozenAt == null;
+    }
+
+    private static void requireStoredText(String value, String fieldName, int maxLength) {
+        if (value == null || value.isBlank()) {
+            throw new InvalidCandidateContextException(fieldName + " must not be blank");
+        }
+        requireNoControlCharacters(value, fieldName);
+        requireLength(value, fieldName, maxLength);
+    }
+
+    /**
+     * Input-path validation: strips surrounding whitespace before applying the
+     * limit because {@link #create} stores the trimmed value. Stored values
+     * use {@link #requireStoredText}, which bounds the raw value as persisted.
+     */
     private static String requireText(String value, String fieldName, int maxLength) {
         if (value == null || value.isBlank()) {
             throw new InvalidCandidateContextException(fieldName + " must not be blank");

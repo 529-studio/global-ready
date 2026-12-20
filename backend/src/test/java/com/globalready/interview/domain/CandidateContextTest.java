@@ -280,6 +280,22 @@ class CandidateContextTest {
     }
 
     @Test
+    void rehydrate_rejectsFrozenValuesWhoseRawStoredLengthExceedsLimits() {
+        var paddedRole = "  " + "R".repeat(CandidateContext.MAX_TARGET_ROLE_LENGTH);
+        var paddedProfile = "  " + "P".repeat(CandidateContext.MAX_PROFILE_TEXT_LENGTH);
+
+        var roleException = assertThrows(InvalidCandidateContextException.class,
+                () -> CandidateContext.rehydrate(
+                        paddedRole, PROFILE_TEXT, null, Language.EN, Language.VI, FROZEN_AT));
+        assertEquals("targetRole exceeds maximum length of 200", roleException.getMessage());
+
+        var profileException = assertThrows(InvalidCandidateContextException.class,
+                () -> CandidateContext.rehydrate(
+                        ROLE_TEXT, paddedProfile, null, Language.EN, Language.VI, FROZEN_AT));
+        assertEquals("profileText exceeds maximum length of 20000", profileException.getMessage());
+    }
+
+    @Test
     void rehydrate_allowsEmptyUnfrozenDraftAndRejectsNullLanguages() {
         var emptyDraft = CandidateContext.rehydrate("", "", null, Language.EN, Language.VI, null);
 
