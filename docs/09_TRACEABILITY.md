@@ -1,15 +1,16 @@
 # Requirement Traceability
 
-Status: Canonical v0.3
-Last updated: 2026-08-27
+Status: Canonical v0.4
+Last updated: 2026-12-19
 
-The delivery order is M1 historical scaffold -> M0.3 canonical closure -> M2
-shadowing pilot MVP -> M3 Spring portfolio/CV MVP -> conditional later work.
-The current runtime remains M1. M0.3 canonicalises the planning contract; M2
-implements the shadowing pilot only through separately approved Issues. The
-retained adaptive interview requirements are never M2 evidence.
+Delivery order: M1 historical scaffold -> M0.3 canonical closure (historical)
+-> **M2 anonymous draft interview-session slice (implemented, Issues #2–#10,
+closed via the M2 closure gate Issue #11)** -> M3 next product milestone (not
+yet opened) -> deferred shadowing pilot / conditional later work. Every SRS
+requirement, business rule, non-functional requirement, and acceptance
+scenario is represented below with its current milestone and evidence status.
 
-Reviewer modes mean:
+Reviewer modes:
 
 - `HUMAN-FIRST`: owner approval is required for product, architecture,
   privacy, accessibility, rights, security, data, or recovery boundaries;
@@ -17,119 +18,117 @@ Reviewer modes mean:
   test-first evidence and human review;
 - `AI-REVIEW`: Codex may inspect evidence but cannot authorise a boundary.
 
-## 1. M2 shadowing functional requirements — FR-100–FR-109
+## 1. M2 implemented anonymous draft interview slice
 
-| Requirement | Milestone | Planned evidence | Reviewer |
+Evidence is taken from the implemented checkout at `d43b467` and the Issue #11
+review report §4 (`docs/reports/issue11_checkpoint_b_review.md`).
+
+### 1.1 Functional requirements
+
+| Requirement | Milestone | Implemented evidence | Reviewer |
 |---|---|---|---|
-| FR-100 | M2 | MockMvc public-contract test; Playwright Spring metadata request; OpenAPI drift check | HUMAN-FIRST |
-| FR-101 | M2 | React Testing Library explicit-start test; Playwright autoplay guard | HUMAN-FIRST |
-| FR-102 | M2 | Vitest media/WebVTT cue-selection test; React Testing Library speaker/cue semantics; manual owner timing check | HUMAN-FIRST |
-| FR-103 | M2 | Vitest pause/backward-seek/rate/repeat transitions; Playwright control flow | AI-IMPLEMENT |
-| FR-104 | M2 | Vitest reset → start → no-forward-seek → current native-ended generation; Playwright complete pass | HUMAN-FIRST |
-| FR-105 | M2 | Vitest forward-seek/reset/source-replacement/unmount/fatal-error invalidation and stale-event cases | HUMAN-FIRST |
-| FR-106 | M2 | React Testing Library rendered/accessibility-tree absence; Playwright transfer concealment | HUMAN-FIRST |
-| FR-107 | M2 | React Testing Library speaking self-attestation and non-empty transient-text paths; copy review forbidding speech-verification claims | HUMAN-FIRST |
-| FR-108 | M2 | React Testing Library reflection transition and four-part checklist; Playwright end-to-end flow | AI-IMPLEMENT |
-| FR-109 | M2 | Vitest media/caption failure state; React Testing Library truthful retry/fatal guidance; Playwright Retry/reset | HUMAN-FIRST |
+| FR-001 | M2 | `AccessGrantIssuanceIntegrationTests` (`issuesBearerTokenWithUnboundExpiryExactlyFifteenMinutesAfterIssuance`, `responseCarriesExactlyAccessTokenAndUnboundExpiresAt`, `repeatedIssuanceProducesDistinctTokensAndDistinctStoredHashes`, `persistedGrantRowStoresOnlyTheHashAndNeverTheRawToken`); `SecureTokenGeneratorTests` | HUMAN-FIRST |
+| FR-002 | M2 | `AccessGrantIssuanceIntegrationTests`; `CreateInterviewSessionIntegrationTests` (`createReturnsDocumentedDraftContractAndBindsGrant`, `differentKeyOnBoundGrantIsGrantAlreadyBoundWithoutExposure`, `concurrentSameGrantCreationYieldsExactlyOneSession`); `InterviewPersistenceIntegrationTests` (`secondSessionForOneGrantIsRejected`) | HUMAN-FIRST |
+| FR-004 | M2 | `DeleteInterviewSessionIntegrationTests` (`ownerDeleteReturns204WithNoBodyAndRemovesSessionGrantAndIdempotencyMetadata`, `rollbackOnSyntheticCommitFailureLeavesSessionAndGrantIntact`); `InterviewPersistenceIntegrationTests` (`ownedDeleteUseCaseRemovesSessionGrantAndIdempotencyMetadataTogether`); turns/report deletion deferred | HUMAN-FIRST |
+| FR-005 | M2 | No audio/STT path exists (`InterviewPersistenceIntegrationTests` two-table allow-list; frontend static privacy scans in `access-token-store.test.mjs`/`setup-flow.test.mjs`); Issue #11 review §6 non-findings | HUMAN-FIRST |
+| FR-006 | M2 | `InterviewSessionTest` (`create_returnsDraftSessionWithCanonicalFixedBoundaries`, `rehydrate_rejectsExpiresAtThatDriftsFromCreatedAtPlus24h`); `CreateInterviewSessionIntegrationTests` (`createReturnsDocumentedDraftContractAndBindsGrant`) | HUMAN-FIRST |
+| FR-007 | M2 | `InterviewSessionTest` (`isExpired_boundaryIsInclusiveAtExpiresAt`, `assertAccessible_*`); `ReadInterviewSessionIntegrationTests` (`expiryBoundaryAllowsOneInstantBeforeAndRejectsExactExpiryWithoutDeleting`); `EditAndPrepareInterviewSessionIntegrationTests` (`patchExpiredSessionReturnsTheUnified404AndLeavesTheRowUnchanged`, `prepareExpiredSessionReturnsTheUnified404`); `DeleteInterviewSessionIntegrationTests` (`expiredSessionDeleteReturnsTheUnified404AndKeepsBothRows`) | HUMAN-FIRST |
+| FR-010 | M2 | `CandidateContextTest`; `CreateInterviewSessionIntegrationTests` validation cases; `frontend/tests/setup-flow.test.mjs` blank/length/control validation | HUMAN-FIRST |
+| FR-011 | M2 | Same as FR-010 plus `InterviewPersistenceIntegrationTests` embedded context columns | HUMAN-FIRST |
+| FR-012 | M2 | `CandidateContextTest` optional JD round-trip; `frontend/tests/setup-flow.test.mjs` optional field handling | HUMAN-FIRST |
+| FR-013 | M2 | `CandidateContextTest` invalid/blank/length/control-character tests; `EditAndPrepareInterviewSessionIntegrationTests` validation cases; `frontend/tests/setup-flow.test.mjs` | HUMAN-FIRST |
+| FR-015 | M2 | `InterviewSessionTest` (`editContext_afterReadyIsRejectedWithoutStateChange`); `EditAndPrepareInterviewSessionIntegrationTests` (`patchHappyPathReplacesContextAndReturnsTheEightFieldVersionedBody`, `patchOnReadySessionReturns409SessionInvalidStateWithoutMutating`) | HUMAN-FIRST |
+| FR-016 | M2 | `InterviewSessionTest` (`prepare_fromDraftWithValidContextTransitionsToReadyAndFreezesContext`, `withText_afterFreezeIsRejectedAndValuesRemainFrozen`); `EditAndPrepareInterviewSessionIntegrationTests` (`prepareHappyPathFreezesContextOnceAndReturnsTheReadyVersionedBody`, `repeatedPrepareInReadyReturnsTheExistingResultWithoutSecondMutation`) | HUMAN-FIRST |
+| FR-020 | M2 | `InterviewSessionTest` creation invariants; `CreateInterviewSessionIntegrationTests` response mode assertion; `frontend/tests/setup-flow.test.mjs` fixed-mode display | HUMAN-FIRST |
+| FR-021 | M2 | `InterviewSessionTest` fixed maxTurns 6; `InterviewPersistenceIntegrationTests` (`answeredTurnCountCheckConstraintRejectsOutOfBounds`); turn execution future | HUMAN-FIRST |
+| FR-022 | M2 | `frontend/tests/setup-flow.test.mjs` fixed-summary/no-selectors assertions; Issue #11 review §4 live-browser flow | HUMAN-FIRST |
+| FR-023 | M2 | `frontend/tests/setup-flow.test.mjs` fixed configuration/languages/UTC expiry/consent wording assertions; live compose E2E `docs/evidence/draft-view.png` | HUMAN-FIRST |
+| FR-024 | M2 | `InterviewSessionTest` (`create_returnsDraftSessionWithCanonicalFixedBoundaries`); `CreateInterviewSessionIntegrationTests` (`createReturnsDocumentedDraftContractAndBindsGrant`) | HUMAN-FIRST |
+| FR-025 | M2 | `InterviewSessionTest` (`prepare_afterReadyIsRejectedWithoutStateOrContextChange`); `EditAndPrepareInterviewSessionIntegrationTests` (`patchOnReadySessionReturns409SessionInvalidStateWithoutMutating`, `staleExpectedVersionReturns409AndLeavesTheRowUnchanged`) — implemented DRAFT/READY slice; later transitions future | HUMAN-FIRST |
 
-## 2. M2 business rules — BR-100–BR-103
+### 1.2 Business rules
 
-| Rule | Milestone | Planned evidence | Reviewer |
+| Rule | Milestone | Implemented evidence | Reviewer |
 |---|---|---|---|
-| BR-100 | M2 | Vitest generation-identity and stale-native-event tests | HUMAN-FIRST |
-| BR-101 | M0.3, M2 | SRS/UI copy review; Vitest playback observation; React Testing Library self-attestation | HUMAN-FIRST |
-| BR-102 | M0.3, M2 | Content-validator valid/invalid fixtures and manifest/WebVTT one-to-one drift check | HUMAN-FIRST |
-| BR-103 | M0.3, M2 | Schema/migration diff inspection; storage/network/log guard tests; Playwright sink inspection | HUMAN-FIRST |
+| BR-001 | M2 | `InterviewSessionTest` aggregate/context invariants; `InterviewPersistenceIntegrationTests` two-table schema; turns/report future-scoped | HUMAN-FIRST |
+| BR-002 | M2 | `CreateInterviewSessionIntegrationTests` (`differentKeyOnBoundGrantIsGrantAlreadyBoundWithoutExposure`, `concurrentSameGrantCreationYieldsExactlyOneSession`); `InterviewPersistenceIntegrationTests` (`secondSessionForOneGrantIsRejected`) | HUMAN-FIRST |
+| BR-003 | M2 | `InterviewSessionTest` freeze-once tests; `EditAndPrepareInterviewSessionIntegrationTests` (`prepareHappyPathFreezesContextOnceAndReturnsTheReadyVersionedBody`, `repeatedPrepareInReadyReturnsTheExistingResultWithoutSecondMutation`) | HUMAN-FIRST |
+| BR-004 | M2 | `InterviewSessionTest` fixed `expiresAt = createdAt + 24h` and inclusive expiry; `ReadInterviewSessionIntegrationTests` expiry-boundary test | HUMAN-FIRST |
+| BR-011 | M2 | `CreateInterviewSessionIntegrationTests` (`sameKeyAndSameFingerprintReplaysExistingSessionWith200`, `sameKeyWithDifferentFingerprintIsIdempotencyConflict`, `delimiterAmbiguityAcrossFieldsIsIdempotencyConflictNotReplay`); `SessionCreationRequestFingerprintTest`; other operations future | HUMAN-FIRST |
+| BR-012 | M2 | `InterviewSessionTest` (`assertAccessible_*`); `ReadInterviewSessionIntegrationTests`; `EditAndPrepareInterviewSessionIntegrationTests`; `DeleteInterviewSessionIntegrationTests` expiry cases | HUMAN-FIRST |
 
-## 3. M2/global non-functional requirements — NFR-050–NFR-054
+### 1.3 Non-functional requirements
 
-| Requirement | Milestone | Planned evidence | Reviewer |
+| Requirement | Milestone | Implemented evidence | Reviewer |
 |---|---|---|---|
-| NFR-050 | M0.3, M2 | Privacy wording review; React Testing Library storage/URL/log/network guards; Playwright app-originated sink inspection | HUMAN-FIRST |
-| NFR-051 | M0.3, M2 | `./scripts/verify.sh smoke`; zero-key CI; deterministic media/caption fixtures | AI-REVIEW |
-| NFR-052 | M0.3, M2 | Content-validator missing-rights/mismatched-hash fixtures; media notice and manual owner rights approval | HUMAN-FIRST |
-| NFR-053 | M2 | React Testing Library keyboard/accessibility-tree/error/text-fallback/reflection checks; Playwright and manual screen-reader/reduced-motion evidence | HUMAN-FIRST |
-| NFR-054 | M0.3, M2 | Architecture/API review; schema/dependency diff inspection; MockMvc and Playwright route evidence proving browser-direct media | HUMAN-FIRST |
+| NFR-005 | M2 | CI workflow contains `APP_AI_PROVIDER: fake`, `GEMINI_API_KEY: ""`; `./scripts/verify.sh smoke` zero-key path | AI-REVIEW |
+| NFR-021 | M2 | Environment-only configuration; `compose.yaml` empty Gemini key; no secret literals in `backend/src` or `frontend/src` (Issue #11 review §6) | AI-REVIEW |
+| NFR-022 | M2 | `AccessGrantIssuanceIntegrationTests`; `ReadInterviewSessionIntegrationTests`/`EditAndPrepareInterviewSessionIntegrationTests`/`DeleteInterviewSessionIntegrationTests` token-hash binding and ownership tests | HUMAN-FIRST |
+| NFR-023 | M2 | `AccessGrantIssuanceIntegrationTests` (`successfulIssuanceNeverWritesTheTokenToCapturedOutput`); `frontend/tests/access-token-store.test.mjs` (`token is attached only as Authorization header; absent from URL and body`, static source scan) | HUMAN-FIRST |
+| NFR-024 | M2 | `DeleteInterviewSessionIntegrationTests` (`noTokenOrCandidateTextRemainsInStorageOrLogsAfterDelete`); frontend static source scans in both test files | HUMAN-FIRST |
+| NFR-025 | M2 | `SecureTokenGeneratorTests`; `AccessGrantIssuanceIntegrationTests` randomness/hash-only tests; `InterviewSessionTest`/`ReadInterviewSessionIntegrationTests` expiry invalidation | HUMAN-FIRST |
+| NFR-041 | M2 | OpenAPI assertions in `AccessGrantIssuanceIntegrationTests`, `CreateInterviewSessionIntegrationTests`, `ReadInterviewSessionIntegrationTests`, `EditAndPrepareInterviewSessionIntegrationTests`, `DeleteInterviewSessionIntegrationTests` | AI-IMPLEMENT |
+| NFR-042 | M2 | Complete backend suite (122 tests / 0 failures across 14 suites) and frontend 39/0 Node tests across domain, API slice, persistence, concurrency, and privacy paths | HUMAN-FIRST |
+| NFR-043 | M2 | `InterviewPersistenceIntegrationTests` (`cleanMigrationAppliesOnceAndHibernateValidates`, schema allow-lists); Flyway V1/V2 | HUMAN-FIRST |
+| NFR-044 | M2 | CI independent backend/frontend jobs; `./scripts/verify.sh full` | AI-REVIEW |
+| NFR-045 | M2 | `frontend/tests/setup-flow.test.mjs` labelled controls/alerts/locked READY; Issue #11 review §4 live-browser keyboard Tab evidence | HUMAN-FIRST |
+| NFR-046 | M2 | `InterviewSessionTest` injected-clock expiry/freeze tests; integration expiry tests instantiate controlled clocks | HUMAN-FIRST |
 
-## 4. M2 acceptance scenarios — AS-09–AS-14
+### 1.4 Acceptance scenarios
 
-| Scenario | Milestone | Planned evidence | Reviewer |
+| Scenario | Milestone | Implemented evidence | Reviewer |
 |---|---|---|---|
-| AS-09 | M2 | Vitest complete-generation test; React Testing Library truthful completion copy; focused Playwright complete pass | HUMAN-FIRST |
-| AS-10 | M2 | Vitest forward-seek invalidation; focused Playwright restart requirement | HUMAN-FIRST |
-| AS-11 | M2 | React Testing Library UI/accessibility-tree and app-sink guards; Playwright storage/URL/console/network inspection | HUMAN-FIRST |
-| AS-12 | M2 | Vitest failed-generation/stale-event test; React Testing Library Retry lock; focused Playwright recovery | HUMAN-FIRST |
-| AS-13 | M2 | MockMvc metadata contract; focused Playwright browser-direct requests; `./scripts/verify.sh smoke` with no provider/cloud key | AI-REVIEW |
-| AS-14 | M0.3, M2 | Content-validator incomplete-rights and hash-mismatch fixtures; deterministic fallback check; manual owner rights evidence | HUMAN-FIRST |
+| AS-06 | M2 | `ReadInterviewSessionIntegrationTests` (`foreignTokenAndNonexistentSessionReturnTheSameNonEnumerating404`, `unboundGrantReturnsTheSame404BodyAsAForeignToken`, `crossGrantIterationBetweenTwoSessionsAlwaysYieldsTheUniform404`) | HUMAN-FIRST |
+| AS-07 | M2 | `ReadInterviewSessionIntegrationTests` (`expiryBoundaryAllowsOneInstantBeforeAndRejectsExactExpiryWithoutDeleting`); `InterviewSessionTest` inclusive expiry; scheduled physical purge deferred | HUMAN-FIRST |
+| AS-08 | M2 | `CreateInterviewSessionIntegrationTests` (`sameKeyAndSameFingerprintReplaysExistingSessionWith200`, `sameKeyWithDifferentFingerprintIsIdempotencyConflict`); other operations' idempotency future | HUMAN-FIRST |
 
-## 5. Retained future adaptive interview contract
+## 2. Deferred shadowing pilot (not M2)
 
-These mappings preserve v0.2 history without reporting it implemented. `M3+`
-is not a separate milestone: it means M3 only when the M2 go/no-go and a
-separately approved product/design delta justify that persisted capability;
-otherwise it means conditional later work after M3. No row below maps to M2 or
-authorises product work without an approved Issue.
+These mappings preserve the deferred shadowing planning contract. They are not
+M2 evidence and require a separately approved canonical delta before product
+work.
 
-### 5.1 Functional requirements
+| Requirement | Milestone | Planned evidence after approval | Reviewer |
+|---|---|---|---|
+| FR-100–FR-109 | Deferred shadowing pilot | MockMvc public metadata contract; content-validator manifest/WebVTT and rights fixtures; Vitest playback-generation/recovery tests; React Testing Library concealment/accessibility/text-fallback tests; Playwright browser-direct media flow; owner manual Chrome evidence | HUMAN-FIRST |
+| BR-100–BR-103 | Deferred shadowing pilot | Vitest stale-generation tests; copy/self-attestation review; manifest/WebVTT one-to-one validation; schema/storage/network privacy guard tests | HUMAN-FIRST |
+| NFR-050–NFR-054 | Deferred shadowing pilot | Privacy/notice wording review; zero-key clean-clone smoke; rights/hash fail-closed fixtures; accessibility-tree/keyboard tests; architecture and schema evidence proving `com.globalready.shadowing` carries no media bytes | HUMAN-FIRST |
+| AS-09–AS-14 | Deferred shadowing pilot | Complete-pass/forward-seek/stale-recovery Vitest tests; Playwright concealment/network/storage inspection; zero-key browser-direct media path; rights/hash fail-closed content validation | HUMAN-FIRST |
+
+## 3. Future adaptive interview execution (M3+ / conditional)
+
+These rows preserve the approved execution contract without reporting it
+implemented. They require a separately approved canonical delta and backlog.
 
 | Requirement | Milestone | Future evidence | Reviewer |
 |---|---|---|---|
-| FR-001–FR-007 | M3+ | anonymous grant/token/consent/deletion/expiry API and integration tests | HUMAN-FIRST |
-| FR-010–FR-016 | M3+ | validation, mutable-draft, and context-freeze unit/integration tests | HUMAN-FIRST |
-| FR-020–FR-029 | M3+ | configuration, aggregate state-transition, early-end, cap, and status tests | HUMAN-FIRST |
-| FR-030–FR-034 | Conditional post-M3 STT | browser capability/manual corpus, consent, recovery, visible/text fallback tests | HUMAN-FIRST |
-| FR-040–FR-050 | M3+ | transaction, provider-failure, idempotency, timeout, and retry component tests | HUMAN-FIRST |
-| FR-060–FR-065 | M3+ | turn persistence, final-text, transcript derivation, and blank-answer tests | HUMAN-FIRST |
-| FR-070–FR-079 | Conditional report milestone after M3 | report eligibility/schema/evidence/no-score/no-sample/retry tests | HUMAN-FIRST |
-| FR-090–FR-094 | Conditional retention milestone after M3 | injected-clock, startup/scheduled purge, cascade, and repeated-delete tests | HUMAN-FIRST |
-
-### 5.2 Business rules
-
-| Rule | Milestone | Future evidence | Reviewer |
-|---|---|---|---|
-| BR-001–BR-004 | M3+ | aggregate ownership, grant binding, context freeze, and fixed-expiry tests | HUMAN-FIRST |
-| BR-005–BR-007 | M3+ | answer commit/provider failure, turn cap, and concurrency tests | HUMAN-FIRST |
-| BR-008–BR-010 | Conditional report milestone after M3 | evidence ownership, schema, no-score, and no-complete-sample tests | HUMAN-FIRST |
-| BR-011 | M3+ | operation-specific idempotency key/fingerprint tests | HUMAN-FIRST |
-| BR-012 | Conditional retention milestone after M3 | logical-expiry and purge tests | HUMAN-FIRST |
-
-### 5.3 Non-functional requirements
-
-| Requirement | Milestone | Future/global evidence | Reviewer |
-|---|---|---|---|
-| NFR-001–NFR-004 | M3+ | content-safe stage-duration, local measurement, UI timer, and provider-timeout tests | HUMAN-FIRST |
-| NFR-005 | M0.3 onward | CI inspection proving deterministic fake/no-live-Gemini path | AI-REVIEW |
+| FR-003 | M3+ voice execution | consent copy/flow test before microphone capture | HUMAN-FIRST |
+| FR-014 | M3+ provider execution | grounding/anti-hallucination fixtures and report evidence validation | HUMAN-FIRST |
+| FR-026–FR-029 | M3+ session execution | early-end, answered-turn threshold, sixth-answer automatic end, independent status tests | HUMAN-FIRST |
+| FR-030–FR-034 | Future voice execution | browser capability/manual corpus, permission, recovery, visible text, and microphone-test evidence | HUMAN-FIRST |
+| FR-040–FR-050 | M3+ execution/provider | answer-first commit, untrusted delimiters, transaction-boundary, idempotency, timeout/retry, and duplicate-turn tests | HUMAN-FIRST |
+| FR-060–FR-065 | M3+ execution | turn persistence, final-text vs interim-text, transcript derivation, no-edit, blank-answer tests | HUMAN-FIRST |
+| FR-070–FR-079 | Conditional report milestone | report eligibility/schema/evidence/no-score/no-sample/retry tests | HUMAN-FIRST |
+| FR-090–FR-094 | Conditional retention milestone | injected-clock selection, startup/scheduled cleanup, cascade, repeated-delete, and offline-limitation tests | HUMAN-FIRST |
+| BR-005–BR-010 | M3+ / conditional report | answer commit, provider failure preservation, no seventh turn, report minimum-evidence, same-session evidence, no-score/no-sample schema tests | HUMAN-FIRST |
+| NFR-001–NFR-004 | M3+ / conditional | stage-duration logging, local latency measurement, UI processing feedback, provider timeout tests | HUMAN-FIRST |
 | NFR-006 | M3+ | five-session fake-provider isolation test | HUMAN-FIRST |
 | NFR-020 | Conditional public deployment | TLS verification | HUMAN-FIRST |
-| NFR-021 | M0.3 onward | environment configuration and secret scan | AI-REVIEW |
-| NFR-022–NFR-025 | M3+ | token hash/binding, URL/log exclusion, randomness, and expiry tests | HUMAN-FIRST |
-| NFR-026 | Conditional public provider deployment | owner-approved rate-limit test | HUMAN-FIRST |
+| NFR-026 | Conditional public deployment | owner-approved rate-limit test | HUMAN-FIRST |
 | NFR-040 | M3+ | package/dependency and provider adapter tests | HUMAN-FIRST |
-| NFR-041 | M1 onward; M2 contract when implemented | generated OpenAPI and contract drift checks | AI-IMPLEMENT |
-| NFR-042 | Relevant milestone | lowest-useful automated rule tests and owner boundary review | HUMAN-FIRST |
-| NFR-043 | M1 onward; future schema changes | Flyway/Testcontainers migration test | HUMAN-FIRST |
-| NFR-044 | M1 onward | independent backend/frontend build jobs | AI-REVIEW |
-| NFR-045 | M3+ | keyboard and mandatory text-fallback E2E | HUMAN-FIRST |
-| NFR-046 | M3+ | injected-clock expiry tests | HUMAN-FIRST |
+| AS-01–AS-05 | M3+ / conditional report | fake-provider happy path, voice-unavailable text fallback, provider failure recovery, hallucination guard, and turn-cap concurrency/E2E tests | HUMAN-FIRST |
 
-### 5.4 Acceptance scenarios
-
-| Scenario | Milestone | Future evidence | Reviewer |
-|---|---|---|---|
-| AS-01 | Conditional adaptive interview/report milestone after M3 | deterministic fake-provider end-to-end | HUMAN-FIRST |
-| AS-02 | Conditional post-M3 STT | browser voice-unavailable/text-fallback E2E | HUMAN-FIRST |
-| AS-03–AS-04 | M3+ / conditional report | provider-failure recovery and grounding/evidence fixtures | HUMAN-FIRST |
-| AS-05–AS-06 | M3+ | turn-cap/concurrency and token-isolation integration tests | HUMAN-FIRST |
-| AS-07 | Conditional retention milestone after M3 | logical-expiry and repeated-purge integration tests | HUMAN-FIRST |
-| AS-08 | M3+ / conditional report | per-operation idempotency replay/conflict tests | HUMAN-FIRST |
-
-## 6. Coverage result
+## 4. Coverage result
 
 - Every SRS functional, business-rule, non-functional, and acceptance-scenario
-  ID is mechanically represented here.
-- FR-100–FR-109, BR-100–BR-103, NFR-050–NFR-054, and AS-09–AS-14 define the
-  current v0.3 M2 contract and its deterministic/manual evidence split.
+  ID is mechanically represented in this RTM.
+- M2 implemented IDs FR-001–FR-007, FR-010–FR-016, FR-020–FR-025,
+  BR-001–BR-004, BR-011–BR-012, NFR-005, NFR-021–NFR-025, NFR-041–NFR-046, and
+  AS-06–AS-08 are mapped to named backend/frontend tests and live-browser
+  evidence; none is unmapped within the implemented slice.
+- Deferred shadowing IDs FR-100–FR-109, BR-100–BR-103, NFR-050–NFR-054, and
+  AS-09–AS-14 are explicitly deferred and are not M2 evidence.
+- Future adaptive interview execution IDs remain future-scoped to M3 or
+  conditional later work and are not M2 evidence.
 - Architecture, privacy, accessibility, media-rights, data, security, and
   recovery decisions remain HUMAN-FIRST.
-- Retained interview IDs are future-scoped to M3 or conditional later work and
-  are not evidence of M2 or current implementation.

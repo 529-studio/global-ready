@@ -24,7 +24,7 @@ anonymous draft interview-session slice end to end, on `dev`:
 | #48 | #10 | M2 anonymous setup flow: pure state machine + accessible view replacing the M1 page; live Playwright E2E found and fixed the missing `/api/v1` rewrite proxy and an unsubscribe bug | `d43b467` |
 | #36 / #43 | — | README Compose clarity; `AGENTS.md` aligned with `529-studio/projectKV` rules | `522fe78` / `499df7a` |
 
-## Review gate (Issue #11 — still OPEN by design)
+## Review gate (Issue #11 — resolved by canonical v0.4)
 
 PR #49 merged the AI-REVIEW evidence pack (`docs/reports/
 issue11_checkpoint_b_review.md`, merge `d785e13`):
@@ -32,24 +32,28 @@ issue11_checkpoint_b_review.md`, merge `d785e13`):
 - **Verdict: CHECKPOINT B PASS WITH FINDINGS** — 0 P0, 3 P1, 5 P2.
 - All four harnesses exit 0 at the reviewed checkout; every M2 acceptance
   scenario maps to a named passing test; privacy/secrets sweep clean.
-- The 3 P1 findings are **canonical-alignment, HUMAN-FIRST**: the canonical
-  doc set (docs/05/07/08/09, v0.3) still defines M2 as the shadowing pilot
-  while the board-defined M2 (the interview slice) is implemented and green.
-  **M2 must not be declared Done and M3 must not open until the owner either
-  approves the canonical delta or disposes of the findings.**
+- The 3 P1 findings were canonical-alignment and HUMAN-FIRST: canonical v0.3
+  still defined M2 as the shadowing pilot while the board-defined M2 interview
+  slice was implemented and green.
+
+PR #51 resolves those findings with the owner-approved canonical v0.4 delta
+(commit `4240eea`): M2 is now the implemented anonymous draft interview-session
+slice (ADR-0006), the shadowing pilot is deferred (ADR-0005), D-1..D-6 are
+folded into the canonical API contract, the review gate is named the M2 closure
+gate, and the RTM maps every implemented M2 requirement to named tests and
+live-browser evidence. M2 can be declared Done on merge.
 
 ## Open work for the next conversation
 
-1. **Owner decision on the P1 canonical delta** (Issue #11) — approve a
-   canonical revision redefining M2, or declare a separate approved cut line;
-   then rename the "Checkpoint B" gate label and add RTM evidence rows.
-2. **Issue #38** (open backlog): harden domain rehydration/clock tests
+1. **Issue #38** (open backlog): harden domain rehydration/clock tests
    (review follow-ups from #2).
-3. Sprint-close bookkeeping: decide whether this file also lands as
+2. Sprint-close bookkeeping: decide whether this file also lands as
    `docs/HANDOFF-s2.md`; update GitHub Project fields for #2–#10 if the board
    is used (no board writes were made this sprint).
-4. Note: the local root `.env` was edited during the sprint
+3. Note: the local root `.env` was edited during the sprint
    (`POSTGRES_DB=global_ready`); it is gitignored and never committed.
+4. M3 is not opened; any adaptive interview execution or deferred shadowing
+   work requires a separately approved canonical delta and backlog.
 
 ## Process notes (what worked, what to keep)
 
@@ -74,3 +78,7 @@ issue11_checkpoint_b_review.md`, merge `d785e13`):
 - `dev` HEAD `d785e13`; dev CI + Security scanning green after the last merge.
 - Backend: ~122 tests / 0 failures (14 suites); Frontend: 39/39 state tests;
   `verify.sh fast|full|docs|smoke` all exit 0 (evidence in the #11 report).
+- Canonical v0.4 delta branch `docs/m2-canonical-delta-v0.4` commit `4240eea`:
+  `docs-check` ok, `verify.sh docs` exit 0, `verify.sh fast` exit 0,
+  `VERIFY_BASE_REF=origin/dev docs-check` exit 0, `git diff --check` clean.
+- PR #51 CI must be 5/5 green before the owner-approved merge.

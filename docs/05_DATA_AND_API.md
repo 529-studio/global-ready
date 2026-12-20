@@ -1,36 +1,279 @@
 # Data and API Contract
 
-Status: Canonical planning contract v0.3
-Last updated: 2026-08-27
+Status: Canonical v0.4
+Last updated: 2026-12-19
 
-This document defines the planned M2 public exercise contract and preserves the
-interview data/API contract for a separately approved M3 or conditional later
-milestone. The current runtime is M1: no shadowing endpoint is implemented.
-Generated OpenAPI becomes executable authority only when the relevant endpoint
-is implemented; material divergence requires an owner-approved spec delta.
+This document defines the implemented M2 anonymous draft interview-session
+data/API contract, the deferred shadowing public exercise contract, and the
+future adaptive interview execution contract for M3+. Generated OpenAPI is
+executable authority for implemented endpoints; material divergence requires
+an owner-approved spec delta. The implemented M2 API folds the recorded ledger
+deviations D-1..D-6 into canonical text.
 
-## 1. M2 public shadowing exercise contract
+## 1. M2 implemented anonymous draft interview contract
 
 The API uses this convention:
 
 - base path: `/api/v1`;
+- JSON: camelCase;
+- session identifiers: JSON numbers over persisted bigint ids (D-1);
+- timestamps: ISO-8601 UTC;
+- access: `Authorization: Bearer <anonymous-token>` on owned session calls;
+- mutating creation requires an `Idempotency-Key`; PATCH, prepare, and DELETE
+  do not use a new operation-specific key;
+- errors use `application/problem+json` with Spring `ProblemDetail`,
+  correlation id, stable `code`, and `retryable` extensions;
+- public DTOs never expose JPA entities, token hashes, request fingerprints,
+  candidate context beyond documented responses, or provider types.
 
-M2 defines
-`GET /shadowing-exercises/{exerciseId}` as a public, read-only metadata/content
-request. The complete planned path is
+### 1.1 Persisted data model
+
+Flyway `V1__interview_sessions.sql` creates exactly two application tables.
+`V2__grant_binding.sql` adds the session-creation idempotency columns to the
+grant.
+
+`anonymous_access_grant`:
+
+```text
+id: bigint generated identity primary key
+token_hash: varchar(64) not null, unique
+created_at: timestamptz not null
+expires_at: timestamptz not null         # unboundExpiresAt = createdAt + 15 minutes
+session_creation_idempotency_key_hash: nullable varchar(64)
+session_creation_request_fingerprint: nullable varchar(64)
+```
+
+`interview_session`:
+
+```text
+id: bigint generated identity primary key
+grant_id: bigint not null, unique, FK -> anonymous_access_grant(id) ON DELETE CASCADE
+state: varchar(32) not null              # DRAFT | READY | ACTIVE | ENDED | ABANDONED
+mode: varchar(32) not null               # fixed PROJECT_DEEP_DIVE
+max_turns: integer not null              # fixed 6
+answered_turn_count: integer not null    # check 0 <= count <= max_turns
+target_role: varchar(200) not null
+profile_text: varchar(20000) not null
+job_description_text: nullable varchar(20000)
+interview_language: varchar(8) not null  # fixed EN
+feedback_language: varchar(8) not null   # fixed VI
+context_frozen_at: nullable timestamptz
+started_at: nullable timestamptz
+ended_at: nullable timestamptz
+created_at: timestamptz not null
+expires_at: timestamptz not null         # createdAt + 24 hours
+version: bigint not null default 0       # optimistic lock
+```
+
+Both tables have named `expires_at` indexes. `CandidateContext` is embedded in
+the session row, not a separate entity. Grant/session binding is the unique
+`interview_session.grant_id` foreign key plus the V2 idempotency columns on
+the grant; no duplicate `session_id` is stored (D-5). Exactly two application
+tables exist; there is no turn, report, attempt, media, or profile table.
+
+### 1.2 Anonymous access grant
+
+#### `POST /access-grants`
+
+Issues an unbound grant. No authentication, account, invite code, request
+body, or `Idempotency-Key` is required.
+
+Response `201 application/json`:
+
+```json
+{
+  "accessToken": "[REDACTED:secret]",
+  "unboundExpiresAt": "2026-08-24T01:15:00Z"
+}
+```
+
+Rules:
+
+- generate at least 256 random bits with `SecureRandom` and return the raw
+  token only once;
+- store only the SHA-256 lowercase-hex hash in `token_hash` and never log or
+  echo the raw token;
+- set `unboundExpiresAt = issuedAt + PT15M` from the injected application
+  clock and reject the grant at or after that instant;
+- after binding, authorisation lifetime is derived from the bound session's
+  `expiresAt`;
+- one grant binds to at most one session.
+
+### 1.3 Owned session creation and binding
+
+#### `POST /interview-sessions`
+
+Requires the bearer token of an unbound grant and a session-creation
+`Idempotency-Key`. One transaction atomically creates a `DRAFT` session,
+binds the grant, and stores the hashed key plus canonical request
+fingerprint. The grant row is locked during creation so concurrent requests
+on one grant yield exactly one session.
+
+Request:
+
+```json
+{
+  "targetRole": "Java Backend Engineer",
+  "profileText": "Pasted CV or project context...",
+  "jobDescriptionText": "Optional pasted JD..."
+}
+```
+
+Response `201` with exactly seven fields (the creation response carries no
+`version`; confirmed optimistic version starts at 0):
+
+```json
+{
+  "id": 103,
+  "state": "DRAFT",
+  "mode": "PROJECT_DEEP_DIVE",
+  "maxTurns": 6,
+  "answeredTurnCount": 0,
+  "createdAt": "2026-08-24T00:00:00Z",
+  "expiresAt": "2026-08-25T00:00:00Z"
+}
+```
+
+Idempotency and conflict rules:
+
+- same key + same request fingerprint replays and returns the existing
+  session with `200`;
+- same key + different fingerprint returns `409 IDEMPOTENCY_KEY_REUSED`;
+- a different key on an already-bound grant returns `409 GRANT_ALREADY_BOUND`
+  without exposing session content;
+- an expired unbound grant returns `401 GRANT_EXPIRED` on creation;
+- a missing, malformed, or unknown bearer returns `401 GRANT_INVALID`;
+- validation failure returns `422 SESSION_CONTEXT_INVALID` (or documented
+  malformed-request `400`) with field-only messages.
+
+If persistence fails, the transaction rolls back both the session and the
+idempotency metadata.
+
+### 1.4 Owned reads, edits, prepare, and delete
+
+#### `GET /interview-sessions/{sessionId}`
+
+Requires the bearer token bound to the session (no `Idempotency-Key`). Returns
+`200` with exactly the seven-field summary only (D-4):
+
+```json
+{
+  "id": 103,
+  "state": "DRAFT",
+  "mode": "PROJECT_DEEP_DIVE",
+  "maxTurns": 6,
+  "answeredTurnCount": 0,
+  "createdAt": "2026-08-24T00:00:00Z",
+  "expiresAt": "2026-08-25T00:00:00Z"
+}
+```
+
+It never returns token metadata, hashes, fingerprints, context text, turn
+prose, provider data, or internal fields. A foreign session id, an unbound
+grant, a nonexistent session id, and a logically expired session all return
+one uniform `404 SESSION_NOT_FOUND` with the same detail and requested-path
+instance (D-6). Missing, malformed, or unknown bearer headers return uniform
+`401 GRANT_INVALID`.
+
+#### `PATCH /interview-sessions/{sessionId}/context`
+
+Requires the bound bearer token (no `Idempotency-Key`). Replaces the complete
+context only while `DRAFT`; request:
+
+```json
+{
+  "targetRole": "Java Backend Engineer",
+  "profileText": "Updated CV or project context...",
+  "jobDescriptionText": "Optional updated JD...",
+  "expectedVersion": 0
+}
+```
+
+Response `200` with the seven summary fields plus an eighth field `version`
+(D-2). A stale `expectedVersion` or lost concurrent update returns
+`409 SESSION_VERSION_CONFLICT`; a `READY` session returns
+`409 SESSION_INVALID_STATE`; invalid context returns
+`422 SESSION_CONTEXT_INVALID`; expired/foreign/nonexistent/unbound requests
+use the unified `404`/`401` rules above.
+
+#### `POST /interview-sessions/{sessionId}/prepare`
+
+Requires the bound bearer token (no `Idempotency-Key`). Validates the stored
+context, freezes it once at the injected clock instant, and transitions
+`DRAFT -> READY` (or rejects blank/invalid context with
+`422 SESSION_CONTEXT_INVALID` without mutating state). Response `200` with the
+eight-field versioned body (`version` incremented). Repeated prepare in
+`READY` is idempotent: it returns the existing result without a second
+mutation or freeze timestamp change. Expired/foreign requests use the unified
+`404`/`401` rules.
+
+#### `DELETE /interview-sessions/{sessionId}`
+
+Requires the bound bearer token (no `Idempotency-Key`). In one transaction it
+removes the session row, the bound grant row (which carries the V2
+idempotency metadata), and flushes both; success returns `204` with no body.
+A logically expired session returns the unified `404 SESSION_NOT_FOUND` and
+keeps both rows. After successful deletion the token no longer resolves to a
+grant, so a repeated DELETE with the deleted token returns the uniform
+`401 GRANT_INVALID` identical to any unknown token (D-3, non-enumerating by
+construction).
+
+### 1.5 Stable error codes
+
+ProblemDetail types use `https://global-ready.dev/problems/...` with the
+request-aware `instance` path and these stable `code` values:
+
+- `GRANT_INVALID` (401)
+- `GRANT_EXPIRED` (401 on creation)
+- `SESSION_NOT_FOUND` (404 uniform)
+- `IDEMPOTENCY_KEY_REUSED` (409)
+- `GRANT_ALREADY_BOUND` (409)
+- `SESSION_CONTEXT_INVALID` (422; field-only messages)
+- `SESSION_VERSION_CONFLICT` (409)
+- `SESSION_INVALID_STATE` (409)
+
+Errors never echo candidate text, raw tokens, raw idempotency keys, hashes,
+fingerprints, provider payloads, or stack traces. There is no session
+list/history endpoint, turn endpoint, start/end endpoint, or report endpoint
+in M2.
+
+### 1.6 M2 retention and deletion
+
+| Data | Policy |
+|---|---|
+| Raw access token | Browser-only in `sessionStorage`; removed on DELETE and unrecoverable 401. |
+| Token hash | Stored in the grant row; removed when the grant is deleted. |
+| Candidate context | Owned by the session row; logically inaccessible at `now >= expiresAt`; removed with session deletion. |
+| Idempotency key hash/fingerprint | Stored on the grant; removed with grant deletion; raw key values are never logged or stored. |
+| Operational logs | IDs, sizes, status, duration, and error category only; no candidate text, tokens, or keys. |
+| Turns, report, raw audio, media | Do not exist in M2. |
+
+Logical expiry is enforced immediately and inclusively (`now >= expiresAt`).
+M2 has no scheduled or startup physical purge job; deletion is an explicit
+owned API operation.
+
+## 2. Deferred shadowing public exercise contract (not M2)
+
+Everything in this section is **deferred** for the shadowing pilot and
+requires a separately approved canonical delta before implementation. M2 has
+no shadowing endpoint, manifest, media, captions, and adds no table or
+migration for this boundary.
+
+The deferred contract defines
+`GET /shadowing-exercises/{exerciseId}` as a public, read-only
+metadata/content request. The complete planned path is
 `GET /api/v1/shadowing-exercises/{exerciseId}`.
 
-M2 requires no authentication, anonymous access token, account, cookie, or
+It requires no authentication, anonymous access token, account, cookie, or
 `Idempotency-Key` because the operation reads public content and creates no
-learner state. Spring returns JSON metadata; the browser requests the referenced
-media and captions directly. The backend never proxies media bytes. M2 adds no table or migration,
-and it adds no learner attempt, progress, transcript,
-audio, report, AI-provider, or STT boundary.
+learner state. Spring returns JSON metadata; the browser requests the
+referenced media and captions directly. The backend never proxies media bytes,
+and the database stores no media, caption, or audio bytes.
 
-### 1.1 Successful response
+### 2.1 Successful response
 
-An available, active, fully validated exercise returns `200 application/json`
-with this stable planning shape:
+An available, active, fully validated exercise would return `200
+application/json` with this stable planning shape:
 
 ```json
 {
@@ -78,7 +321,7 @@ The response is a public contract, not a learner record. `media.url` and
 `media.captionsUrl` reference browser-direct resources; Spring and PostgreSQL
 must not upload, store, serve, stream, or proxy their bytes.
 
-### 1.2 Unknown or inactive exercise
+### 2.2 Unknown or inactive exercise
 
 An unknown or inactive exercise returns correlated `404
 application/problem+json` and does not reveal unpublished content:
@@ -96,7 +339,7 @@ application/problem+json` and does not reveal unpublished content:
 }
 ```
 
-### 1.3 Invalid manifest
+### 2.3 Invalid manifest
 
 A manifest with invalid cue order/identity/timing/text/role, a WebVTT mismatch,
 unsupported publication status, incomplete rights metadata, duration drift, or
@@ -105,79 +348,16 @@ response. The adapter may make it unavailable during startup/build validation
 or return a correlated non-content-leaking server problem; the implementation
 Issue must choose and test one representation without weakening the gate.
 
-## 2. Future adaptive interview data model (M3+)
+## 3. Future adaptive interview execution contracts (M3+)
 
 Everything from this section onward is a retained planning contract for M3 or
-a conditional later adaptive interview milestone. It is not implemented by M1,
-does not apply to M2, and must not be used to infer an M2 database, token,
-idempotency, provider, or report boundary.
+a conditional later adaptive interview execution milestone. It is not
+implemented by M2 and must not be used to infer M2 turns, provider, report,
+speech, or cleanup behaviour.
 
-### 2.1 AnonymousAccessGrant
+### 3.1 Future data models
 
-Security infrastructure issued before a session exists.
-
-```text
-id: UUID
-tokenHash: fixed-length bytes/string, unique
-sessionId: nullable UUID, unique after binding
-sessionCreationIdempotencyKeyHash: nullable string
-sessionCreationRequestFingerprint: nullable string
-issuedAt: Instant
-unboundExpiresAt: Instant
-createdAt: Instant
-```
-
-Rules:
-
-- generate at least 256 random bits with a cryptographically secure generator;
-- return the raw token only on issuance;
-- store only a one-way hash;
-- set `unboundExpiresAt = issuedAt + 15 minutes` and reject the grant at or after that time;
-- after binding, authorisation lifetime is derived from the bound session's `expiresAt`;
-- one grant binds to at most one session.
-
-### 2.2 CandidateContext
-
-An owned value object persisted within the session row, not a reusable entity.
-
-```text
-targetRole: string
-profileText: text
-jobDescriptionText: nullable text
-interviewLanguage: fixed EN
-feedbackLanguage: fixed VI
-frozenAt: nullable Instant
-```
-
-Context is editable only when `frozenAt == null` and session state is `DRAFT`.
-
-### 2.3 InterviewSession
-
-```text
-id: UUID
-mode: fixed PROJECT_DEEP_DIVE
-state: DRAFT | READY | ACTIVE | ENDED | ABANDONED
-targetRole: string
-profileText: text
-jobDescriptionText: nullable text
-contextFrozenAt: nullable Instant
-maxTurns: fixed 6
-answeredTurnCount: integer
-startIdempotencyKeyHash: nullable string
-startRequestFingerprint: nullable string
-rubricVersion: fixed string
-promptVersion: fixed string
-startedAt: nullable Instant
-endedAt: nullable Instant
-createdAt: Instant
-updatedAt: Instant
-expiresAt: Instant
-version: long
-```
-
-`EXPIRED` is an effective state computed when `now >= expiresAt`; it does not need to be written before purge.
-
-### 2.4 InterviewTurn
+#### InterviewTurn
 
 ```text
 id: UUID
@@ -201,15 +381,13 @@ updatedAt: Instant
 version: long
 ```
 
-Constraints:
+Constraints: unique `(session_id, sequence_number)`; sequence between 1 and 6;
+answered text non-blank only when status is `ANSWERED`; only one open
+`AWAITING_ANSWER` turn per active session, enforced in application logic and
+concurrency tests; provider error metadata contains category/code only, never
+provider payload.
 
-- unique `(session_id, sequence_number)`;
-- sequence between 1 and 6;
-- answered text is non-blank only when status is `ANSWERED`;
-- only one open `AWAITING_ANSWER` turn per active session, enforced in application logic and concurrency tests;
-- provider error metadata contains category/code only, never provider payload.
-
-### 2.5 InterviewReport
+#### InterviewReport
 
 ```text
 id: UUID
@@ -233,136 +411,29 @@ version: long
 
 API status `NOT_STARTED` means no report row exists.
 
-### 2.6 Relationships
+#### Future relationships and indexes
 
 ```text
-AnonymousAccessGrant 1 ---- 0..1 InterviewSession
-InterviewSession     1 ---- 0..6 InterviewTurn
-InterviewSession     1 ---- 0..1 InterviewReport
+InterviewSession 1 ---- 0..6 InterviewTurn
+InterviewSession 1 ---- 0..1 InterviewReport
 ```
 
-Foreign keys delete dependent turns and report with the session. Session deletion also deletes or explicitly removes its bound access grant in the same use case.
+Future migrations add unique turn sequence per session, unique report per
+session, optimistic `version` on turn/report, database checks for maximum turn
+sequence and non-negative answered count, and `ON DELETE CASCADE` from session
+to turn/report. Sensitive text remains in PostgreSQL for at most the logical
+session lifetime and is never duplicated into idempotency response blobs.
 
-No `CandidateSubject`, reusable profile, transcript-segment, audio, provider-session, or usefulness-feedback table exists.
-
-## 3. Future interview data safety and indexes (M3+)
-
-Required database constraints/indexes:
-
-- unique access token hash;
-- unique access-grant/session binding;
-- unique turn sequence per session;
-- unique report per session;
-- index `interview_session(expires_at)` for cleanup;
-- optimistic `version` on session, turn, and report where concurrent updates are possible;
-- database checks for maximum turn sequence and non-negative answered count;
-- `ON DELETE CASCADE` from session to turn/report.
-
-Sensitive text remains in PostgreSQL for at most the logical session lifetime and is never duplicated into idempotency response blobs.
-
-## 4. API conventions
-
-The base path and ProblemDetail/correlation rules apply to M2. The bearer-token
-and idempotency conventions below apply only to future adaptive interview
-operations; they do not apply to the public M2 GET.
-
-- base path: `/api/v1`;
-- JSON: camelCase;
-- identifiers: UUID;
-- timestamps: ISO-8601 UTC;
-- access: `Authorization: Bearer <anonymous-token>`;
-- mutating single-use operations require an `Idempotency-Key` header;
-- idempotency keys are opaque and unique per operation;
-- request fingerprints are computed from canonical relevant input;
-- errors use `application/problem+json` with Spring `ProblemDetail`;
-- public DTOs never expose JPA entities, token hashes, request fingerprints, or provider SDK types.
-
-Example error:
-
-```json
-{
-  "type": "https://global-ready.dev/problems/session-invalid-state",
-  "title": "Session state conflict",
-  "status": 409,
-  "detail": "The session cannot be started from its current state.",
-  "instance": "/api/v1/interview-sessions/4b7.../start",
-  "code": "SESSION_INVALID_STATE",
-  "correlationId": "7ca...",
-  "retryable": false
-}
-```
-
-Errors never echo candidate text, tokens, provider payloads, or stack traces.
-
-## 5. Future adaptive interview endpoint contract (M3+)
+### 3.2 Future endpoint contract
 
 The retained endpoints in this section remain planned rather than implemented.
 They are future-scoped and are not mapped to M2.
 
-### 5.1 Anonymous access
-
-#### `POST /access-grants`
-
-Issues an unbound grant. No account or invite code.
-
-Response `201`:
-
-```json
-{
-  "accessToken": "returned-once-secret",
-  "unboundExpiresAt": "2026-08-24T01:15:00Z"
-}
-```
-
-The browser stores the token only in `sessionStorage`. This endpoint is rate-limited only in a public deployment.
-
-### 5.2 Sessions
-
-#### `POST /interview-sessions`
-
-Requires bearer token and a session-creation `Idempotency-Key`. Atomically creates `DRAFT` and binds the caller's grant.
-
-Request:
-
-```json
-{
-  "targetRole": "Java Backend Engineer",
-  "profileText": "Pasted CV or project context...",
-  "jobDescriptionText": "Optional pasted JD..."
-}
-```
-
-Response `201`:
-
-```json
-{
-  "id": "uuid",
-  "state": "DRAFT",
-  "mode": "PROJECT_DEEP_DIVE",
-  "maxTurns": 6,
-  "answeredTurnCount": 0,
-  "createdAt": "2026-08-24T00:00:00Z",
-  "expiresAt": "2026-08-25T00:00:00Z"
-}
-```
-
-#### `GET /interview-sessions/{sessionId}`
-
-Returns owned unexpired session summary, context while accessible, current/open turn, report status, and timestamps. It never returns token metadata or provider raw data.
-
-#### `PATCH /interview-sessions/{sessionId}/context`
-
-Edits target role/profile/JD only in `DRAFT`. The request includes `expectedVersion`; a stale version returns `409 SESSION_VERSION_CONFLICT`. Idempotency is not required because the request replaces the complete context.
-
-#### `POST /interview-sessions/{sessionId}/prepare`
-
-Validates context, freezes it, and transitions `DRAFT -> READY`. Repeated call in `READY` returns the existing result.
-
 #### `POST /interview-sessions/{sessionId}/start`
 
-Requires a start-specific `Idempotency-Key`. Transitions to `ACTIVE`, generates/stores exactly one first turn outside the state transaction, and returns it.
-
-Successful response:
+Requires a start-specific `Idempotency-Key`. Transitions `READY -> ACTIVE`,
+generates/stores exactly one first turn outside the state transaction, and
+returns it.
 
 ```json
 {
@@ -376,19 +447,14 @@ Successful response:
 }
 ```
 
-If provider generation fails, return a retryable problem. Reusing the same start key resumes generation and cannot create two turn-1 rows.
+If provider generation fails, return a retryable problem. Reusing the same
+start key resumes generation and cannot create two turn-1 rows.
 
 #### `POST /interview-sessions/{sessionId}/end`
 
-Ends early. It cancels an unanswered open turn and returns `ENDED` when at least two answers exist, otherwise `ABANDONED`. Repeated calls return the terminal result.
-
-#### `DELETE /interview-sessions/{sessionId}`
-
-Deletes the session aggregate and access grant. Returns `204`. A repeated request from the same client may receive `204` only while the server can safely recognise the deletion operation; otherwise non-enumerating `404` is acceptable.
-
-There is no list/history endpoint.
-
-### 5.3 Turns
+Ends early. It cancels an unanswered open turn and returns `ENDED` when at
+least two answers exist, otherwise `ABANDONED`. Repeated calls return the
+terminal result.
 
 #### `PUT /interview-sessions/{sessionId}/turns/{turnId}/answer`
 
@@ -433,40 +499,30 @@ Successful response:
 }
 ```
 
-Provider failure response uses `502` or `503` ProblemDetail extensions:
-
-```json
-{
-  "code": "NEXT_PROMPT_GENERATION_FAILED",
-  "retryable": true,
-  "answerSaved": true,
-  "acceptedTurnId": "uuid"
-}
-```
-
-Retry the same endpoint with the same key and payload. The backend resumes only next-prompt generation.
+Provider failure response uses `502` or `503` ProblemDetail extensions with
+`code: "NEXT_PROMPT_GENERATION_FAILED"`, `retryable: true`,
+`answerSaved: true`, and `acceptedTurnId`. Retry the same endpoint with the
+same key and payload; the backend resumes only next-prompt generation.
 
 #### `GET /interview-sessions/{sessionId}/turns`
 
-Returns ordered turns. Candidate final text appears only for answered turns. Interim STT never appears.
-
-There is no candidate-facing interviewer-output write endpoint.
-
-### 5.4 Report
+Returns ordered turns. Candidate final text appears only for answered turns.
+Interim STT never appears. There is no candidate-facing interviewer-output
+write endpoint.
 
 #### `POST /interview-sessions/{sessionId}/report`
 
-Requires a report-specific `Idempotency-Key`. Valid only for unexpired `ENDED` with at least two answered turns.
-
-The backend persists `PENDING`, calls the report gateway outside a transaction, validates output, then stores `COMPLETE` or `FAILED`. Reusing the same key resumes a retryable failure.
+Requires a report-specific `Idempotency-Key`. Valid only for unexpired `ENDED`
+with at least two answered turns. The backend persists `PENDING`, calls the
+report gateway outside a transaction, validates output, then stores `COMPLETE`
+or `FAILED`. Reusing the same key resumes a retryable failure.
 
 #### `GET /interview-sessions/{sessionId}/report`
 
 Returns `NOT_STARTED` when no row exists, or the persisted status/result.
-
 There is no usefulness-feedback endpoint.
 
-## 6. Future interview report schema (M3+)
+### 3.3 Future report schema
 
 ```json
 {
@@ -511,27 +567,24 @@ There is no usefulness-feedback endpoint.
 }
 ```
 
-Validation:
+Validation: one to three priorities; every evidence turn ID belongs to the
+session and is answered; no numeric score; no full sample answer; required
+Vietnamese and English fields are non-blank; invalid structured output is not
+persisted as `COMPLETE`.
 
-- one to three priorities;
-- every evidence turn ID belongs to the session and is answered;
-- no numeric score;
-- no full sample answer;
-- required Vietnamese and English fields are non-blank;
-- invalid structured output is not persisted as `COMPLETE`.
-
-## 7. Future interview idempotency rules (M3+)
+### 3.4 Future idempotency rules
 
 | Operation | Key storage | Same key + same fingerprint | Same key + different fingerprint |
 |---|---|---|---|
-| Create session | Session/binding metadata | Return existing session | `409 IDEMPOTENCY_KEY_REUSED` |
+| Create session (implemented in M2) | Grant V2 metadata | Return existing session (`200`) | `409 IDEMPOTENCY_KEY_REUSED` |
 | Start | Session start metadata | Return/resume first turn | `409` |
 | Submit answer | Target turn | Return/resume saved operation | `409` |
 | Generate report | Report | Return/resume report | `409` |
 
-Keys are not reused across rows or operation types. Raw key values are not logged; storage may use a stable hash.
+Keys are not reused across rows or operation types. Raw key values are not
+logged; storage may use a stable hash.
 
-## 8. Future interview retention (M3+)
+### 3.5 Future retention and deletion
 
 | Data | Policy |
 |---|---|
@@ -542,3 +595,6 @@ Keys are not reused across rows or operation types. Raw key values are not logge
 | Report | Owned by session; inaccessible after 24h; purged with session. |
 | Access token | Raw value browser-only; hash invalid after session expiry and removed during purge. |
 | Operational logs | IDs, sizes, status, duration, and error category only; environment retention policy applies. |
+
+Scheduled/startup cleanup and best-effort physical purge remain future work;
+M2 provides owned deletion only and no background scheduler.

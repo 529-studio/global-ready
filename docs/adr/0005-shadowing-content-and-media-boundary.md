@@ -1,15 +1,25 @@
 # ADR-0005: Shadowing content and media boundary
 
-Status: Accepted
+Status: Accepted (scope: deferred shadowing pilot)
 Date: 2026-08-27
+Clarified: 2026-12-19 (canonical v0.4)
+
+## Scope note
+
+This ADR governs the **deferred shadowing pilot** described in canonical v0.3.
+Canonical v0.4 (ADR-0006) redefines the implemented M2 milestone as the
+anonymous draft interview-session slice and defers the shadowing pilot to a
+conditional later milestone requiring a separately approved canonical delta.
+The decisions below remain Accepted for that deferred pilot and are not M2
+implementation evidence.
 
 ## Context
 
-The M2 pilot must validate one active shadowing exercise while retaining a
-meaningful Java/Spring slice and a zero-cost clean-clone path. Exercise script,
-roles, timing, captions, media delivery, transfer gating, learner privacy, and
-future storage could otherwise become competing sources of truth or create a
-backend media pipeline that the pilot does not need.
+The deferred shadowing pilot would validate one active shadowing exercise while
+retaining a meaningful Java/Spring slice and a zero-cost clean-clone path.
+Exercise script, roles, timing, captions, media delivery, transfer gating,
+learner privacy, and future storage could otherwise become competing sources
+of truth or create a backend media pipeline that the pilot does not need.
 
 The public exercise content and captions cannot be treated as secrets, and
 transient browser state cannot guarantee secure erasure from the browser,
@@ -17,8 +27,8 @@ operating system, IME, extension, crash recovery, cache, or developer tools.
 
 ## Decision
 
-- Introduce the M2 package boundary `com.globalready.shadowing` within the
-  existing modular monolith.
+- The deferred pilot introduces the `com.globalready.shadowing` package
+  boundary within the existing modular monolith when separately approved.
 - Plan `GET /api/v1/shadowing-exercises/{exerciseId}` as a public, read-only
   metadata/content-contract endpoint. It carries exercise metadata and public
   media/caption references only.
@@ -32,13 +42,13 @@ operating system, IME, extension, crash recovery, cache, or developer tools.
 - The browser requests media and captions directly from a deterministic local
   fixture or future owner-approved public origin; the backend never uploads, stores, proxies, or streams media bytes, and the database never stores media
   bytes.
-- M2 performs no learner audio capture. Learner text is transient application
+- The deferred pilot performs no learner audio capture. Learner text is transient application
   state that the application does not intentionally persist, log,
   analytics-track, or transmit. During independent transfer, transcript/source
   content and product reveal controls are absent from both the rendered product
   UI and its accessibility tree. This is UI-only concealment, not
   authentication, anti-cheat, DRM, or content security.
-- M2 selects no cloud or object-storage provider. A clean clone and CI contain
+- The deferred pilot selects no cloud or object-storage provider. A clean clone and CI contain
   no cloud credential, hosted-media requirement, or third-party media network
   dependency.
 
@@ -59,8 +69,8 @@ operating system, IME, extension, crash recovery, cache, or developer tools.
 
 ## Recovery
 
-Disable or remove the M2 `/practice` route and the planned shadowing metadata
-API if the pilot, content, rights, privacy, or media boundary is rejected. M2
-stores no learner attempt or media bytes, so recovery requires no data or
-schema migration. The prior interview contracts remain future-scoped and can
-continue under a separately approved milestone.
+If the deferred shadowing pilot is approved and later rejected, disable or
+remove the `/practice` route and the shadowing metadata API. The shadowing
+pilot stores no learner attempt or media bytes, so recovery requires no data
+or schema migration. The implemented M2 interview slice is documented in
+ADR-0006 and remains independent of this deferred boundary.

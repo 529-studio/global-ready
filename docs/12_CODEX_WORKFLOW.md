@@ -1,7 +1,7 @@
 # Global-Ready SDLC and Codex Workflow
 
-Status: Canonical v0.3 repository workflow
-Last updated: 2026-08-28
+Status: Canonical v0.4 repository workflow
+Last updated: 2026-12-19
 
 This workflow is local, deterministic, and zero-cost. It adds no product
 behavior, hosted service, provider call, or paid API dependency.
@@ -160,10 +160,18 @@ The required delivery chain is:
 canonical design -> implementation plan -> one ready Issue -> branch -> RED -> GREEN -> REFACTOR -> PR -> human review -> manual merge
 ```
 
-For an M2 shadowing Issue, Spring owns only the public exercise
-metadata/content contract and the browser requests approved media/captions
-directly. M2 adds no learner persistence, capture, provider, JPA entity, or
-media-byte transport.
+For the implemented M2 anonymous draft interview-session slice, Spring owns
+the hash-only access-grant and owned-session API, Flyway V1/V2 persistence,
+domain transitions, ProblemDetail errors, and transaction boundaries; the
+browser keeps the raw token only in `sessionStorage` and sends it only in the
+Authorization header. M2 has no turn, provider, report, retention scheduler,
+speech, or media path.
+
+For the deferred shadowing pilot (not M2, requires a separately approved
+canonical delta), Spring would own only the public exercise
+metadata/content-contract contract and the browser would request approved
+media/captions directly; no learner persistence, capture, provider, JPA
+entity, or media-byte transport.
 
 The **Media-rights gate** runs before any real human asset can be committed or
 published. Public Git contains only the non-personal attestation in
@@ -185,8 +193,8 @@ human review and manual merge remain mandatory.
    resolved. Start Codex delivery by supplying exactly one Issue number or URL
    and asking it to use `$global-ready-issue-delivery`.
 4. Branch from current `dev`. Use one branch per Issue, for example
-   `feat/21-shadowing-metadata`, `fix/22-playback-generation`, or
-   `chore/23-content-validation`. Do not push directly to `dev`.
+   `docs/m2-canonical-delta-v0.4`, `feat/21-interview-slice`, or
+   `test/38-domain-rehydration`. Do not push directly to `dev`.
 5. Open one PR using `.github/pull_request_template.md`. Use `Closes #N` when
    merge will fully satisfy the Issue; otherwise describe the partial link
    without closing it.

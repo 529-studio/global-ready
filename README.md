@@ -1,6 +1,6 @@
 # Global-Ready
 
-> Practise clear workplace English through short, guided shadowing exercises.
+> Anonymous draft interview-session workspace for Vietnamese software developers; shadowing practice is deferred to a later milestone.
 
 [![CI](https://github.com/529-studio/global-ready/actions/workflows/ci.yml/badge.svg)](https://github.com/529-studio/global-ready/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-25-007396?logo=openjdk&logoColor=white)
@@ -24,24 +24,29 @@ clone.
 - One command starts the frontend, Spring backend, and PostgreSQL locally.
 - No API key, cloud account, hosted database, or paid AI provider is required.
 - Health and OpenAPI endpoints make the backend observable from day one.
-- The upcoming learning loop is guided imitation → optional repetition →
-  independent transfer → reflection.
+- The implemented M2 slice is an anonymous draft interview-session flow with
+  fixed 24-hour expiry, owned context edit/prepare, and safe deletion; the
+  guided-imitation shadowing loop is deferred to a conditional later milestone.
 - Human review and manual merge are required; auto-merge is never enabled.
 
 ## Current product status
 
-The repository currently delivers the M1 application foundation:
+The repository currently delivers the **M2 anonymous draft interview-session
+slice** (Issues #2–#10, canonical v0.4):
 
-- Next.js application shell at `http://localhost:3000`;
-- Spring Boot API foundation with Actuator health and OpenAPI;
-- PostgreSQL, Flyway, JPA, validation, structured logging, and Testcontainers
-  wiring;
-- deterministic local and CI verification.
+- Next.js anonymous setup/READY flow at `http://localhost:3000`;
+- Spring Boot API at `/api/v1` with hash-only `POST /access-grants` and owned
+  `POST/GET/PATCH/prepare/DELETE` `/interview-sessions` endpoints;
+- PostgreSQL, Flyway V1/V2 (`anonymous_access_grant`, `interview_session`),
+  JPA, validation, structured logging, and Testcontainers wiring;
+- deterministic local and CI verification plus live compose Chromium E2E
+  evidence.
 
-The next product milestone adds one shadowing exercise. Spring will expose
-public exercise metadata only; the browser will fetch approved media and
-captions directly. There is no exercise player, learner account, saved attempt,
-speech capture, scoring, real media asset, cloud storage, or AI call yet.
+The shadowing pilot (public exercise metadata with browser-direct media and
+captions) is deferred and requires a separately approved canonical delta. No
+exercise player, `/practice` route, speech capture, AI provider, report,
+retention scheduler, real media asset, cloud storage, or shadowing endpoint
+exists yet.
 
 ## Run the application
 
@@ -262,15 +267,17 @@ cd frontend && NEXT_PUBLIC_API_BASE_URL=http://localhost:8081 npm run dev
 ## Architecture
 
 ```text
-Browser ── frontend ── metadata/API requests ──> Spring Boot ──> PostgreSQL
-   │
-   └── future reference media + captions ──> approved static origin
+Browser ── frontend ── /api/v1 same-origin rewrite ──> Spring Boot ──> PostgreSQL
+   │                                                      (access + interview)
+   └── future shadowing reference media + captions ──> approved static origin (deferred)
 ```
 
-The backend is a modular monolith. It never uploads, stores, proxies, or
-streams reference-media bytes; future media and caption requests go from the
-browser directly to an approved origin. Learner data is not persisted in the
-next shadowing milestone.
+The backend is a modular monolith. The implemented M2 slice owns the hash-only
+access-grant and owned interview-session API backed by exactly Flyway V1/V2
+tables; it has no media, turn, speech, provider, report, or retention-scheduler
+path. The deferred shadowing pilot would keep Spring metadata-only and would
+never upload, store, proxy, or stream reference-media bytes; browser media and
+caption requests would go directly to an approved origin.
 
 ```text
 backend/     Spring Boot, Actuator, OpenAPI, JPA, Flyway, PostgreSQL tests
@@ -280,9 +287,10 @@ scripts/     Shared local and CI verification harness
 compose.yaml Local PostgreSQL + backend + frontend environment
 ```
 
-Read [the architecture](docs/04_ARCHITECTURE.md) and
+Read [the architecture](docs/04_ARCHITECTURE.md),
+[ADR-0006](docs/adr/0006-anonymous-draft-interview-slice.md), and
 [ADR-0005](docs/adr/0005-shadowing-content-and-media-boundary.md) before
-changing the media, persistence, or privacy boundary.
+changing the API, persistence, privacy, or deferred media boundary.
 
 ## Troubleshooting
 

@@ -2,7 +2,7 @@
 
 Status: Scaffold generated; local Docker gate pending  
 Date: 2026-08-24  
-Authority: progress record only; current requirements are in canonical v0.3 documents
+Authority: progress record only; current requirements are in canonical v0.4 documents
 
 ## Scope completed
 
@@ -88,17 +88,32 @@ Subsequent repository evidence closed the M1 acceptance gap:
 - M1 still contains no shadowing, learner, interview, provider, token, report,
   or other product-domain behaviour.
 
-### M2 — Shadowing pilot MVP
+### M2 — Anonymous draft interview-session slice
 
-Canonical v0.3 replaces the stale anonymous-draft-session next gate with
-planning for one shadowing exercise: a public read-only Spring metadata/content
-API, browser-direct deterministic media and derived captions, optional
-repetition, complete-pass gating, transient independent transfer, and
-reflection. The backend and database do not carry media bytes.
+Canonical v0.3 once planned the shadowing pilot as M2. Canonical v0.4
+supersedes that cut line: the implemented M2 milestone is the **anonymous
+draft interview-session slice** (Issues #2–#10) — hash-only anonymous access
+grants, the pure-Java `InterviewSession`/`CandidateContext` aggregate, Flyway
+V1/V2 persistence, idempotent creation and grant binding, ownership and
+logical expiry, conflict-safe context edit/prepare, owned atomic deletion, the
+browser token boundary, and the accessible anonymous setup/READY UI. The
+shadowing pilot is deferred to a conditional later milestone requiring a
+separately approved canonical delta; the backend and database still carry no
+media bytes.
 
-M2 product coding still waits for the coordinated canonical PR to be manually
-merged and a separately approved, implementation-ready M2 backlog. M0.3 adds no
-endpoint, `/practice` route, dependency, migration, media asset, cloud setting,
-or learner persistence. M3 remains the first portfolio/CV cut line for
-product-justified persistence, transactions, idempotency,
-PostgreSQL/Testcontainers, security/privacy, and recovery evidence.
+M3 remains a future product milestone and is not yet opened. The v0.3 goal of
+first product-justified Spring persistence, transactions, idempotency,
+PostgreSQL/Testcontainers, security/privacy, and recovery evidence was
+delivered by M2. M1 remains the historical scaffold boundary; M2 evidence is
+recorded in the status ledgers and
+`docs/reports/issue11_checkpoint_b_review.md`.
+
+## 2026-12-19 addendum — canonical v0.4
+
+Canonical v0.4 records the M2 canonical-alignment delta closing the Issue #11
+P1 findings: M2 is the implemented anonymous draft interview-session slice
+(ADR-0006), the shadowing pilot and its requirements are deferred (ADR-0005
+governs that deferred boundary), the API contract folds recorded deviations
+D-1..D-6, the RTM maps implemented M2 requirements to named tests and live
+evidence, and the review gate is named the M2 closure gate. No M1 historical
+rows above were rewritten.

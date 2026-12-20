@@ -1,18 +1,21 @@
 # Shadowing-First Architecture and Canonical Delta Plan
 
-Status: Owner-approved design input adopted into canonical v0.3; audit and disposition record, not a competing implementation authority
+Status: Owner-approved design input adopted into historical canonical v0.3; superseded for the M2/M3 cut line by canonical v0.4 and ADR-0006; audit and disposition record, not a competing implementation authority
 Design version: v0.3-draft.3
 Date: 2026-08-27
 Audit baseline: `29732f9d3198e3f1a66149051dee0cb552f3f63d`
 Audience: Owner, external auditor, implementation planner, ticket manager, and reviewers
 
 > This document resolves the external audit findings against v0.3-draft.2 and
-> records the owner's architectural decisions. Its approved decisions are now
-> incorporated into the canonical v0.3 documents and ADR-0005, which take
-> precedence if wording differs. Product source work remains blocked until the
-> coordinated canonical v0.3 documentation/workflow change is manually merged.
-> GitHub backlog changes require their own Phase A dry run and exact
-> `APPROVE BOARD WRITE` approval.
+> records the owner's architectural decisions. Its approved decisions were
+> incorporated into the historical canonical v0.3 documents and ADR-0005,
+> which superseded earlier drafts. Canonical v0.4 (2026-12-19, ADR-0006)
+> redefines the implemented M2 milestone as the anonymous draft
+> interview-session slice (Issues #2–#10) and defers the shadowing pilot to a
+> conditional later milestone requiring a separately approved canonical delta.
+> Where wording differs, current canonical v0.4 documents and ADR-0005/0006
+> take precedence. GitHub backlog changes require their own Phase A dry run
+> and exact `APPROVE BOARD WRITE` approval.
 
 ## 1. Executive decision
 

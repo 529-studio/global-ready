@@ -75,6 +75,7 @@ const requiredFiles = [
   "docs/adr/0003-session-aggregate-retention.md",
   "docs/adr/0004-provider-transaction-boundary.md",
   "docs/adr/0005-shadowing-content-and-media-boundary.md",
+  "docs/adr/0006-anonymous-draft-interview-slice.md",
   ".codex/hooks.json",
   ".github/ISSUE_TEMPLATE/config.yml",
   ".github/ISSUE_TEMPLATE/feature.yml",
@@ -89,10 +90,11 @@ const requiredFiles = [
 requiredFiles.forEach(requireFile);
 
 requireMarkers("docs/01_PRODUCT_BRIEF.md", [
-  "Status: Canonical v0.3",
+  "Status: Canonical v0.4",
   "guided imitation -> optional repetition -> independent transfer -> reflection",
-  "M2 pilot MVP",
+  "M2 anonymous draft interview slice",
   "M3 portfolio/CV MVP",
+  "deferred",
 ]);
 requireMarkers("README.md", [
   "## Run the application",
@@ -109,62 +111,86 @@ requireMarkers("README.md", [
   "## Troubleshooting",
 ]);
 requireMarkers("docs/02_ASSUMPTIONS_AND_DECISIONS.md", [
-  "Status: Canonical v0.3",
+  "Status: Canonical v0.4",
   "D-032",
   "D-041",
+  "D-042",
   "optional repetition",
 ]);
 requireMarkers("docs/adr/0005-shadowing-content-and-media-boundary.md", [
   "# ADR-0005:",
   "Status: Accepted",
+  "deferred shadowing pilot",
   "backend never uploads, stores, proxies, or streams media bytes",
 ]);
+requireMarkers("docs/adr/0006-anonymous-draft-interview-slice.md", [
+  "# ADR-0006:",
+  "Status: Accepted",
+  "com.globalready.interview",
+  "anonymous draft interview-session slice",
+]);
 requireMarkers("docs/03_SRS.md", [
-  "Status: Canonical v0.3",
+  "Status: Canonical v0.4",
+  "M2 anonymous draft interview-session slice",
+  "FR-001 MUST",
   "FR-100 MUST",
   "FR-109 MUST",
+  "BR-001",
   "BR-100",
   "BR-103",
   "NFR-050 MUST",
   "NFR-054 MUST",
+  "AS-06",
   "AS-09",
   "AS-14",
 ]);
 requireMarkers("docs/04_ARCHITECTURE.md", [
   "com.globalready.shadowing",
+  "com.globalready.interview",
   "browser-direct media",
   "ADR-0005",
+  "ADR-0006",
 ]);
 requireMarkers("docs/05_DATA_AND_API.md", [
   "`GET /shadowing-exercises/{exerciseId}`",
-  "M2 adds no table or migration",
+  "V1__interview_sessions.sql",
+  "V2__grant_binding.sql",
+  "`POST /access-grants`",
+  "`POST /interview-sessions`",
   "never proxies media bytes",
 ]);
 requireMarkers("docs/09_TRACEABILITY.md", [
+  "M2 implemented anonymous draft interview slice",
+  "FR-001",
   "FR-100–FR-109",
   "BR-100–BR-103",
   "NFR-050–NFR-054",
+  "AS-06",
   "AS-09–AS-14",
 ]);
 requireMarkers("docs/07_MILESTONE_RULES.md", [
-  "Status: Canonical v0.3",
+  "Status: Canonical v0.4",
   "RED -> GREEN -> REFACTOR",
   "media-rights gate",
   "manual merge",
+  "M2 closure gate",
 ]);
 requireMarkers("docs/08_MILESTONE_PLAN.md", [
   "## M0.3 — Shadowing canonical closure",
-  "## M2 — Shadowing pilot MVP",
-  "## M3 — Spring portfolio/CV MVP",
-  "M2 go/no-go",
+  "## M2 — Anonymous draft interview-session slice",
+  "## M3 — Next product milestone (not yet opened)",
+  "Deferred shadowing pilot",
+  "M2 closure gate",
 ]);
 requireMarkers("docs/10_CHANGELOG_AND_READINESS.md", [
   "v0.2 -> v0.3",
-  "CANONICAL v0.3 READY; M2 BACKLOG NOT YET APPROVED",
+  "v0.3 -> v0.4",
+  "CANONICAL v0.4 READY; M2 IMPLEMENTED SLICE",
 ]);
 requireMarkers("docs/11_M1_IMPLEMENTATION_HANDOFF.md", [
   "2026-08-27 addendum",
-  "M2 — Shadowing pilot MVP",
+  "M2 — Anonymous draft interview-session slice",
+  "2026-12-19 addendum",
 ]);
 requireMarkers("MEDIA_NOTICE.md", [
   "Source-code license does not grant media rights",
@@ -174,21 +200,26 @@ requireMarkers("MEDIA_NOTICE.md", [
   "No approved human media assets are present",
 ]);
 requireMarkers("AGENTS.md", [
-  "## M2 shadowing invariants",
-  "## Future adaptive interview invariants",
+  "## M2 anonymous draft interview invariants",
+  "## Deferred shadowing invariants",
+  "## Future adaptive interview execution invariants",
   "Auto-merge must never be enabled",
 ]);
 requireMarkers("backend/AGENTS.md", [
+  "com.globalready.interview",
+  "hash-only access grants",
   "metadata/content contract",
   "must not transport media bytes",
 ]);
 requireMarkers("frontend/AGENTS.md", [
+  "sessionStorage",
+  "Authorization header",
   "UI-only concealment",
   "must not claim speech verification",
 ]);
 requireMarkers("docs/12_CODEX_WORKFLOW.md", [
   "Media-rights gate",
-  "M2 shadowing Issue",
+  "M2 anonymous draft interview-session slice",
   "Auto-merge must never be enabled",
 ]);
 requireMarkers("CLAUDE_MILESTONE_PROMPT.md", [

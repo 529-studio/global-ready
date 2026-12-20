@@ -14,12 +14,18 @@ can deliver the milestone. Do not add speculative fields or future-milestone
 work. Every proposed mutation must trace to verified evidence and a stated
 success/read-back criterion.
 
-Canonical v0.3 documents and current source are jointly authoritative. Treat
-interview-first Issues #2–#11 as stale until an approved board migration says
-otherwise. For shadowing M2, plan Spring metadata/content-contract work and
-browser-direct media only: no learner persistence or backend/database media
-bytes. Include media-rights and content-integrity evidence whenever an Issue
-touches assets or content publication.
+Canonical v0.4 documents and current source are jointly authoritative. M2 is
+the implemented anonymous draft interview-session slice (Issues #2–#10,
+closed via the M2 closure gate Issue #11). The shadowing pilot is deferred and
+is not M2 work. Decompose the next meaningful unfinished milestone (M3 or a
+separately approved deferred-pilot delta) only when the owner has approved its
+canonical delta; do not treat deferred shadowing as active M2 authority.
+
+For deferred shadowing work after separate approval, plan Spring
+metadata/content-contract work and browser-direct media only: no learner
+persistence or backend/database media bytes. Include media-rights and
+content-integrity evidence whenever an Issue touches assets or content
+publication.
 
 ## Boundaries
 
