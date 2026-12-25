@@ -3,9 +3,8 @@
 Sprint window: 2026-12-17 → 2026-12-19 (M2 delivery). Close-out follow-ups
 (canonical v0.4, Issue #38, dependency maintenance) landed through 2026-12-25.
 One conversation covered the whole sprint; this file is the handoff boundary
-record (AGENTS.md sprint-handoff rule; the projectKV-style
-`docs/HANDOFF-s<N>.md` template is not present in this repository, so the root
-`HANDOFFS.md` location agreed for this sprint is used).
+record (AGENTS.md sprint-handoff rule). It remains at root `HANDOFFS.md` and is
+mirrored at the projectKV-style `docs/HANDOFF-s2.md` path.
 
 ## What was delivered
 
@@ -50,10 +49,10 @@ Done.
 
 ## Open work for the next conversation
 
-1. Sprint-close bookkeeping: decide whether this file also lands as
-   `docs/HANDOFF-s2.md`; update GitHub Project fields for #2–#11 and #38 if the
-   board is used (requires the exact `APPROVE BOARD WRITE`; no board writes
-   were made this sprint).
+1. Sprint-close bookkeeping: this record is mirrored at `docs/HANDOFF-s2.md`;
+   update GitHub Project fields for #2–#11 and #38 if the board is used
+   (requires the exact `APPROVE BOARD WRITE`; no board writes were made this
+   sprint).
 2. Note: the local root `.env` was edited during the sprint
    (`POSTGRES_DB=global_ready`); it is gitignored and never committed.
 3. M3 is not opened; adaptive interview execution (turns, browser voice,
