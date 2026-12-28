@@ -58,6 +58,7 @@ values.
 
 | Date | Change | Verification | Reference |
 |---|---|---|---|
+| 2026-12-28 | Enabled fail-on-leak for the shared Gitleaks secret-scan workflow; frontend and backend runtime unchanged. | `node scripts/docs-check.mjs`; `./scripts/verify.sh docs`; `git diff --check` | CI secret-scan hardening / PR #58 |
 | 2026-12-25 | Mirrored the M2 sprint handoff record at `docs/HANDOFF-s2.md` (projectKV-style path) while keeping root `HANDOFFS.md`; updated both headers and the board-bookkeeping item. Docs-only commit; frontend runtime/dependencies unchanged. | `node scripts/docs-check.mjs`; `./scripts/verify.sh docs`; `git diff --check` | M2 close-out / `docs/HANDOFF-s2.md` / `HANDOFFS.md` |
 | 2026-12-25 | Finalized `HANDOFFS.md` after M2 close and dependency maintenance: recorded canonical v0.4 (PR #51), Issue #38 hardening (PR #52), and merged Dependabot PRs #53/#47/#33; removed stale open Issue #38 entry and updated snapshot to dev `02d8e15`. Frontend runtime/dependencies unchanged in this docs-only commit. | `node scripts/docs-check.mjs`; `./scripts/verify.sh docs`; `git diff --check` | M2 close-out / HANDOFFS.md / PR #51, #52, #53, #47, #33 |
 | 2026-12-19 | Updated `HANDOFFS.md` at M2 close: the Issue #11 review gate is marked resolved by owner-approved canonical v0.4 (PR #51, commit `4240eea`), open work is reduced to Issue #38 and bookkeeping, and M3/deferred shadowing remain unapproved. Frontend runtime unchanged. | `node scripts/docs-check.mjs`; `./scripts/verify.sh docs`; `git diff --check` | Issue #11 / PR #51 / canonical v0.4 |
